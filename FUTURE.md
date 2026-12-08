@@ -13,3 +13,5 @@
 | Wikidata-based discovery | Deferred. |
 | Receiver encryption at rest | Tailnet-only, token-guarded, outside the web root. |
 | Incremental fold | Everything is rebuilt on each change; memoise per stream if it ever lags. |
+| Merge suggestions | Merging is manual on the track page for now; SoundCloud URLs already join spellings of the same track. Suggest pairs once real data shows how often Latin/Persian spellings split a track. |
+| Storefront setting | Apple's GB store by default (stored in `kv`); add a picker only if another store is ever needed. |

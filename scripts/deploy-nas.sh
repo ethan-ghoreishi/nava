@@ -21,7 +21,7 @@ fi
 php -l nas/nava.php >/dev/null
 mkdir -p "$DEST"
 # Copy then rename, so the web server never runs a half-copied file.
-cp nas/nava.php "$DEST/.nava.php.new"
+cat nas/nava.php > "$DEST/.nava.php.new"  # cat, not cp: SMB refuses macOS extended attributes
 mv -f "$DEST/.nava.php.new" "$DEST/nava.php"
 
 CONFIG="$DEST/nava-config.php"
