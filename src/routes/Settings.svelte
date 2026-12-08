@@ -122,6 +122,7 @@
       <div>
         <label for="url">NAS receiver address</label>
         <input id="url" type="url" bind:value={url} oninput={() => (editing = true)} autocomplete="off" spellcheck="false" />
+        <p class="small muted break">iPhone: the Tailscale address above. A Mac at home without Tailscale: https://<em>your-id</em>.direct.quickconnect.to/nava/nava.php</p>
       </div>
       <div>
         <label for="token">Token (from nava-config.php on the NAS)</label>
@@ -152,10 +153,10 @@
   {#if hook}
     <div class="card stack">
       <h3>Web Scrobbler webhook</h3>
-      <p class="small">In Web Scrobbler (Safari → Extensions → Web Scrobbler → Settings → Accounts), add a <strong>Webhook</strong> with this URL. Do it on the iPhone and on the Mac. Application name: Nava.</p>
+      <p class="small">In Web Scrobbler's settings on this device: <strong>Accounts</strong> → <strong>Webhook</strong>. Application name: <strong>Nava</strong>. API URL: paste this. Then <strong>Add Webhook</strong>.</p>
       <input type="text" readonly value={hook} aria-label="Webhook URL" onfocus={(e) => e.currentTarget.select()} />
       <div class="row"><button class="primary" onclick={() => copy(hook, 'Webhook URL copied')}>Copy webhook URL</button></div>
-      <p class="small muted">It can only add plays, never read them. Keep Tailscale on (on-demand) on the iPhone: Web Scrobbler doesn't resend a play the NAS missed.</p>
+      <p class="small muted">It can only add plays, never read them. It follows this device's address, so copy it on the iPhone for the iPhone and on the Mac for the Mac. Keep Tailscale on (on-demand) on the iPhone: Web Scrobbler doesn't resend a play the NAS missed.</p>
     </div>
   {/if}
 </section>

@@ -26,8 +26,8 @@ export function nowPlaying(artist: string, title: string, at: number) {
   return { v: 1, t: at, b: { eventName: 'nowplaying', time: at, data: { song: s } } };
 }
 
-export async function fakeReceiver(page: Page, state: FakeReceiver = { ws: [], app: [], now: null }): Promise<FakeReceiver> {
-  await page.route(`${RECEIVER}**`, async (route) => {
+export async function fakeReceiver(page: Page, state: FakeReceiver = { ws: [], app: [], now: null }, at = RECEIVER): Promise<FakeReceiver> {
+  await page.route(`${at}**`, async (route) => {
     const req = route.request();
     const u = new URL(req.url());
     const headers = { 'access-control-allow-origin': '*' };

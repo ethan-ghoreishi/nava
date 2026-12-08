@@ -34,8 +34,9 @@ export default defineConfig(({ command, mode, isPreview }) => ({
             "style-src 'self' 'unsafe-inline'",
             "img-src 'self' data: https://*.mzstatic.com https://*.sndcdn.com https://i.ytimg.com",
             "media-src https://*.itunes.apple.com",
-            // The receiver lives on the NAS, reached by its Tailscale name. Another address needs adding here.
-            "connect-src 'self' https://itunes.apple.com https://soundcloud.com https://www.youtube.com https://ds220plus.taild1d1f7.ts.net",
+            // The receiver on the NAS: its Tailscale name (iPhone, anywhere) and its QuickConnect name, which a
+            // Mac on home Wi-Fi points at the NAS with one /etc/hosts line (no Tailscale there). Wildcard keeps the id out of this public repo.
+            "connect-src 'self' https://itunes.apple.com https://soundcloud.com https://www.youtube.com https://ds220plus.taild1d1f7.ts.net https://*.direct.quickconnect.to",
             "object-src 'none'",
             "base-uri 'self'",
           ].join('; ')}" />`,

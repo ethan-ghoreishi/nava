@@ -18,11 +18,16 @@ No accounts, no analytics, no AI, no paid services. App: https://ethan-ghoreishi
 3. **Deploy the receiver**: `./scripts/deploy-nas.sh`. It copies one file to `web/nava/` and creates
    `web/nava/nava-config.php` with a new token (it never overwrites an existing one).
 4. **In Nava → Settings**, enter the token (open `nava-config.php` to copy it; Universal Clipboard gets
-   it to the iPhone). Settings then shows the **webhook URL**.
-5. **In Web Scrobbler** (Safari → Extensions → Web Scrobbler → Settings → Accounts) on the iPhone and the
-   Mac: add a **Webhook** with that URL.
-6. **Tailscale**: on the iPhone set it to on-demand / always on; install it on the Mac too. Web
-   Scrobbler doesn't resend a play the NAS missed.
+   it to the iPhone) and tap **Save and test**: it must say the receiver *can store your listening*.
+   - **iPhone**: keep the Tailscale address (`https://ds220plus.taild1d1f7.ts.net/nava/nava.php`).
+   - **Mac at home, no Tailscale**: `https://<your-id>.direct.quickconnect.to/nava/nava.php`, with
+     `192.168.0.20 <your-id>.direct.quickconnect.to` in `/etc/hosts` (the same line Systema uses; DSM
+     presents a valid QuickConnect certificate on the LAN for that name). Chrome asks once for
+     local-network access; Safari doesn't.
+5. **In Web Scrobbler** on each device (only after step 4 says it can store): its settings →
+   **Accounts** → **Webhook** → Application name `Nava`, API URL = the webhook URL Settings shows on
+   *that* device → **Add Webhook**. Web Scrobbler must be allowed on every website.
+6. **Tailscale on the iPhone**: on-demand / always on. Web Scrobbler doesn't resend a play the NAS missed.
 
 Listen to SoundCloud (or YouTube) in a **Safari tab** (not the SoundCloud app or a Home Screen web app:
 extensions don't run there).

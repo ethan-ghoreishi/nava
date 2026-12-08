@@ -2,6 +2,16 @@
 
 Durable record of non-obvious choices. Newest first.
 
+## The Mac reaches the receiver on home Wi-Fi, without Tailscale (2026-12-08)
+
+The owner doesn't want Tailscale on the Mac, which never leaves home Wi-Fi. The app is HTTPS, so the
+receiver needs an HTTPS name with a valid certificate: `http://192.168.0.20` is mixed content, and
+`https://192.168.0.20` has DSM's self-signed certificate. DSM's QuickConnect name has a Let's Encrypt
+certificate that Synology renews, presented on the LAN for that name; one `/etc/hosts` line (already
+there for Systema) points it at the NAS. The CSP allows `https://*.direct.quickconnect.to` so the id
+stays out of this public repo. The `.ts.net` certificate in DSM expired in October; it doesn't matter,
+because Tailscale serve terminates HTTPS on the tailnet with its own. Nothing on the NAS changed.
+
 ## Nava v3: capture through the NAS, honest insights, discovery with a baseline (2026-12-08)
 
 - **Capture: Web Scrobbler's webhook → a PHP receiver on the owner's NAS**, over Tailscale. Last.fm

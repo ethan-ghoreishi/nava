@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { connect, fakeReceiver, nowPlaying, scrobble } from './receiver';
+import { connect, fakeReceiver, nowPlaying, scrobble, TOKEN } from './receiver';
 
 const DAY = 86_400_000;
 
@@ -39,4 +39,15 @@ test('every page fits a phone, with no score-keeping or guilt copy', async ({ pa
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(await page.locator('body').innerText()).not.toMatch(/streak|badge|points|\byou are\b|\byou love\b|guilt/i);
   }
+});
+
+test('a Mac on home Wi-Fi connects by the QuickConnect name (allowed by the CSP)', async ({ page }) => {
+  const mac = 'https://example.direct.quickconnect.to/nava/nava.php';
+  await fakeReceiver(page, undefined, mac);
+  await page.goto('#/settings');
+  await page.getByLabel('NAS receiver address').fill(mac);
+  await page.getByLabel('Token (from nava-config.php on the NAS)').fill(TOKEN);
+  await page.getByRole('button', { name: 'Save and test' }).click();
+  await expect(page.getByText('Connected. The receiver can store your listening.')).toBeVisible();
+  await expect(page.getByLabel('Webhook URL')).toHaveValue(/^https:\/\/example\.direct\.quickconnect\.to\/nava\/nava\.php\?k=[0-9a-f]{24}$/);
 });

@@ -47,7 +47,7 @@ async function call<T>(s: ReceiverSettings, query: string, init: RequestInit = {
       signal: AbortSignal.timeout(20_000),
     });
   } catch {
-    throw new ReceiverError("Couldn't reach the NAS. Is Tailscale on?");
+    throw new ReceiverError("Couldn't reach the NAS. On the iPhone, is Tailscale on? On the Mac, are you on home Wi-Fi?");
   }
   let body: { ok?: boolean; error?: string } & T;
   try {
