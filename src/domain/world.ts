@@ -321,7 +321,7 @@ export function buildWorld(ws: WsRecord[], rawEvents: NavaEvent[]): World {
     keyOf,
     dismissed: new Set(of('dismiss').map((d) => d.key)),
     experiments,
-    notMe: new Set(of('notme').map((n) => n.finding)),
+    notMe: new Set([...lww(of('notme'), (n) => n.finding).values()].filter((n) => !n.back).map((n) => n.finding)),
     unreadable,
   };
 }

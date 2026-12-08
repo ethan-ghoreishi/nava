@@ -152,6 +152,8 @@ export interface ExperimentEvent extends Base {
 export interface NotMeEvent extends Base {
   type: 'notme';
   finding: string;
+  /** Shown again (undo). Newest per finding wins. */
+  back?: boolean;
 }
 
 export type NavaEvent =
