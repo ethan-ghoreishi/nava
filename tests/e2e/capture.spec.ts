@@ -31,11 +31,12 @@ test('capture: connect, see the webhook URL, plays and a repeat arrive', async (
   await expect.poll(() => rx.app.length).toBe(1);
 });
 
-test('every page fits a phone: no sideways scroll', async ({ page }) => {
+test('every page fits a phone, with no score-keeping or guilt copy', async ({ page }) => {
   await fakeReceiver(page);
-  for (const path of ['', '#/library', '#/settings']) {
+  for (const path of ['', '#/library', '#/lab', '#/explore', '#/seed', '#/settings']) {
     await page.goto(path);
     await page.waitForTimeout(200);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(await page.locator('body').innerText()).not.toMatch(/streak|badge|points|\byou are\b|\byou love\b|guilt/i);
   }
 });
