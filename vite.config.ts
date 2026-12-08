@@ -1,0 +1,82 @@
+import { readFileSync } from 'node:fs';
+import { defineConfig } from 'vitest/config';
+import { svelte } from '@sveltejs/vite-plugin-svelte';
+import { VitePWA } from 'vite-plugin-pwa';
+
+const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf-8')) as {
+  version: string;
+};
+
+const ART = /^https:\/\/([a-z0-9-]+\.mzstatic\.com|[a-z0-9-]+\.sndcdn\.com|i\.ytimg\.com)\/.*/i;
+
+export default defineConfig(({ command, mode, isPreview }) => ({
+  // GitHub Pages project site. IndexedDB belongs to this origin+path: never move it casually.
+  base: command === 'build' || isPreview ? '/nava/' : '/',
+  server: { port: 5491, strictPort: true },
+  preview: { port: 4491, strictPort: true },
+  define: {
+    __APP_VERSION__: JSON.stringify(
+      process.env.GITHUB_SHA ? `${pkg.version}+${process.env.GITHUB_SHA.slice(0, 7)}` : pkg.version,
+    ),
+  },
+  plugins: [
+    svelte(),
+    {
+      // GitHub Pages cannot send headers; a meta CSP limits where the page can talk to.
+      name: 'csp',
+      apply: 'build',
+      transformIndexHtml: (html: string) =>
+        html.replace(
+          '<head>',
+          `<head>\n    <meta http-equiv="Content-Security-Policy" content="${[
+            "default-src 'self'",
+            "script-src 'self'",
+            "style-src 'self' 'unsafe-inline'",
+            "img-src 'self' data: https://*.mzstatic.com https://*.sndcdn.com https://i.ytimg.com",
+            "media-src https://*.itunes.apple.com",
+            // The receiver lives on the NAS, reached by its Tailscale name. Another address needs adding here.
+            "connect-src 'self' https://itunes.apple.com https://soundcloud.com https://www.youtube.com https://ds220plus.taild1d1f7.ts.net",
+            "object-src 'none'",
+            "base-uri 'self'",
+          ].join('; ')}" />`,
+        ),
+    },
+    ...(mode === 'test'
+      ? []
+      : [
+          VitePWA({
+            registerType: 'autoUpdate',
+            pwaAssets: { preset: 'minimal-2023', image: 'public/logo.svg' },
+            manifest: {
+              name: 'Nava',
+              short_name: 'Nava',
+              description: 'A private listening companion.',
+              lang: 'en-GB',
+              theme_color: '#14110f',
+              background_color: '#14110f',
+              display: 'standalone',
+              categories: ['music', 'lifestyle'],
+            },
+            workbox: {
+              globPatterns: ['**/*.{js,css,html,svg,png,ico}'],
+              navigateFallback: 'index.html',
+              runtimeCaching: [
+                {
+                  urlPattern: ART,
+                  handler: 'CacheFirst',
+                  options: {
+                    cacheName: 'artwork',
+                    expiration: { maxEntries: 2000, maxAgeSeconds: 60 * 60 * 24 * 180, purgeOnQuotaError: true },
+                    cacheableResponse: { statuses: [0, 200] },
+                  },
+                },
+              ],
+            },
+          }),
+        ]),
+  ],
+  test: {
+    environment: 'node',
+    include: ['tests/unit/**/*.test.ts'],
+  },
+}));

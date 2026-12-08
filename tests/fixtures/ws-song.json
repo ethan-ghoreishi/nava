@@ -1,0 +1,33 @@
+{
+  "parsed": {
+    "track": "Bidad",
+    "artist": "Mohammad Reza Shajarian",
+    "albumArtist": null,
+    "album": null,
+    "duration": 412,
+    "trackArt": "https://i1.sndcdn.com/artworks-000123-abc-t500x500.jpg",
+    "uniqueID": "1234567890",
+    "originUrl": "https://soundcloud.com/someuser/bidad-shajarian",
+    "isPodcast": false,
+    "isPlaying": true,
+    "currentTime": 210,
+    "scrobblingDisallowedReason": null
+  },
+  "processed": { "track": null, "artist": null, "albumArtist": null, "album": null, "duration": null },
+  "noRegex": { "track": null, "artist": null, "albumArtist": null, "album": null, "duration": null },
+  "flags": {
+    "isScrobbled": false,
+    "isCorrectedByUser": false,
+    "isRegexEditedByUser": { "track": false, "artist": false, "album": false, "albumArtist": false },
+    "isAlbumFetched": false,
+    "isValid": true,
+    "isMarkedAsPlaying": true,
+    "isSkipped": false,
+    "isReplaying": false,
+    "hasBlockedTag": false,
+    "isLovedInService": null,
+    "finishedProcessing": true
+  },
+  "metadata": { "userloved": false, "startTimestamp": 1765190000, "label": "SoundCloud" },
+  "connector": { "label": "SoundCloud", "matches": ["*://soundcloud.com/*"], "js": "soundcloud.js", "id": "soundcloud" }
+}

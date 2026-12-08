@@ -1,0 +1,218 @@
+:root {
+  color-scheme: dark;
+  --bg: #10131a;
+  --surface: #171b24;
+  --surface-2: #222838;
+  --line: #313849;
+  --text: #eef0f5;
+  --muted: #a0a8b8;
+  --accent: #5cc8bb;
+  --accent-ink: #06201c;
+  --warm: #e6b25c;
+  --ok: #86c08e;
+  --danger: #ef8a6f;
+  --danger-ink: #1a0d08;
+  --field: #7d8597;
+  --radius: 12px;
+  --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+  --sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --nav-h: 64px;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --bg: #f6f5f1;
+    --surface: #ffffff;
+    --surface-2: #ecebe4;
+    --line: #dcdad0;
+    --text: #1a1d24;
+    --muted: #535a66;
+    --accent: #0f6f67;
+    --accent-ink: #ffffff;
+    --warm: #9a5b0c;
+    --ok: #2a6f36;
+    --danger: #b3412a;
+    --danger-ink: #ffffff;
+    --field: #858b96;
+  }
+}
+
+* { box-sizing: border-box; }
+
+/*
+ * The page scrolls normally (status-bar tap to top, Safari's toolbar collapsing) and the tab bar is
+ * position: fixed to the bottom of the viewport. Nothing here sets a height from viewport units.
+ */
+html { -webkit-text-size-adjust: 100%; background: var(--bg); }
+
+/*
+ * iOS 26 installed web app with viewport-fit=cover and a black-translucent status bar: while the page is
+ * shorter than the screen, iOS makes the viewport one status-bar height too short and draws nothing
+ * below it, so a bottom: 0 tab bar floats above an empty band (WebKit bug 301108). Keeping the page at
+ * least one status bar taller than that short viewport avoids it; min() caps it at the screen, so a short
+ * page never scrolls once the viewport is full height. Changing the status-bar style would also avoid it,
+ * but iOS only applies that after a reinstall, which would delete the collection.
+ */
+@media (display-mode: standalone) {
+  html { min-height: min(100lvh, calc(100% + env(safe-area-inset-top))); }
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.5 var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3 { font-family: var(--serif); font-weight: 600; line-height: 1.2; margin: 0 0 0.5rem; }
+h1 { font-size: clamp(1.6rem, 4vw, 2.2rem); }
+h2 { font-size: 1.3rem; }
+h3 { font-size: 1.05rem; }
+p { margin: 0 0 0.75rem; }
+a { color: var(--accent); }
+
+button, input, select, textarea { font: inherit; color: inherit; }
+
+button, .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 40px;
+  padding: 0.45rem 0.9rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  cursor: pointer;
+  text-decoration: none;
+  color: var(--text);
+  font-size: 0.95rem;
+  white-space: nowrap;
+}
+button:hover, .btn:hover { border-color: var(--muted); }
+button:disabled { opacity: 0.5; cursor: default; }
+button.primary, .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+button.ghost { background: transparent; border-color: transparent; }
+button.ghost:hover { background: var(--surface-2); }
+button.small, .btn.small { min-height: 36px; padding: 0.25rem 0.75rem; font-size: 0.87rem; }
+button.danger { color: var(--danger); }
+button.icon, .btn.icon { width: 40px; padding: 0; }
+/* Holds a name you chose (a site, a title): it may be long, so it wraps rather than pushing the page wider. */
+button.wrap, .btn.wrap { white-space: normal; text-align: center; overflow-wrap: anywhere; max-width: 100%; }
+/* Fingers need more room than a mouse. */
+@media (pointer: coarse) {
+  button, .btn { min-height: 44px; }
+  button.small, .btn.small, button.chip, a.chip { min-height: 40px; }
+}
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+input[type='text'], input[type='url'], input[type='search'], input[type='date'], select, textarea {
+  width: 100%;
+  min-height: 42px;
+  padding: 0.5rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid var(--field);
+  background-color: var(--surface);
+}
+/* Native selects ignore min-height in Safari: draw our own arrow so they match the other fields. */
+select {
+  appearance: none;
+  padding-right: 2rem;
+  text-overflow: ellipsis;
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(-45deg, transparent 50%, var(--muted) 50%);
+  background-position: right 1.05rem center, right 0.75rem center;
+  background-size: 0.32rem 0.32rem;
+  background-repeat: no-repeat;
+}
+::placeholder { color: var(--muted); opacity: 1; }
+textarea { min-height: 110px; resize: vertical; line-height: 1.5; }
+input[type='checkbox'], input[type='radio'] { width: 24px; height: 24px; margin: 0; flex: none; accent-color: var(--accent); }
+summary { cursor: pointer; min-height: 36px; align-content: center; }
+/* Links that stand on their own, rather than inside a sentence */
+.row > a:not(.btn, .chip), a.small, .stack > a.small { display: inline-flex; align-items: center; min-height: 32px; }
+label { display: block; font-size: 0.9rem; color: var(--muted); margin-bottom: 0.25rem; }
+
+.muted { color: var(--muted); }
+.small { font-size: 0.85rem; }
+.row { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+.spread { display: flex; gap: 0.5rem; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.stack > * + * { margin-top: 0.75rem; }
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 1rem;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  color: var(--text);
+  white-space: nowrap;
+}
+.chip.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+button.chip, a.chip { min-height: 36px; font-size: 0.87rem; text-decoration: none; }
+button.chip { padding: 0.15rem 0.8rem; }
+
+.chip.stream { border-color: var(--ok); color: var(--ok); white-space: normal; }
+.chip.broadcast { border-color: var(--accent); color: var(--accent); white-space: normal; }
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 1rem;
+}
+@media (max-width: 480px) {
+  .grid { grid-template-columns: repeat(3, 1fr); gap: 0.6rem; }
+}
+
+.section { margin: 1.75rem 0; }
+.section > h2 { margin-bottom: 0.75rem; }
+
+.empty {
+  border: 1px dashed var(--line);
+  border-radius: var(--radius);
+  padding: 1.25rem;
+  color: var(--muted);
+  text-align: center;
+}
+
+dialog {
+  width: min(640px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--bg);
+  color: var(--text);
+  padding: 0;
+}
+dialog::backdrop { background: rgb(0 0 0 / 0.6); }
+.dialog-body { padding: 1.25rem; }
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+
+/* One row; on a phone ten are two rows of five, big enough for a thumb. */
+.scale { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 0.25rem; max-width: calc(var(--n) * 3rem); }
+@media (max-width: 420px) { .scale:not(.words) { grid-template-columns: repeat(min(var(--n), 5), minmax(0, 1fr)); } }
+.scale.words { display: flex; flex-wrap: wrap; max-width: none; }
+.scale button { min-width: 0; padding: 0; border-radius: 10px; }
+.scale.words button { padding: 0 0.8rem; border-radius: 999px; }
+.scale button.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .fade { animation: fade 0.2s ease-out; }
+  @keyframes fade { from { opacity: 0; transform: translateY(4px); } }
+}
