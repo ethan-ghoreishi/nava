@@ -48,6 +48,8 @@ export interface Track extends TrackRef {
   verdicts: Verdict[];
   /** First met through an Explore suggestion: kept out of the Lab, counted in Explore. */
   fromExplore?: Verdict;
+  /** Every name it has been seen under (merges, spellings), most used first. */
+  names: TrackRef[];
 }
 
 export interface Artist {
@@ -215,7 +217,7 @@ export function buildWorld(ws: WsRecord[], rawEvents: NavaEvent[]): World {
     const key = keyOf(ref);
     let t = tracks.get(key);
     if (!t) {
-      t = { key, artistKey: canonArtist(ref.artist), artist: ref.artist, title: ref.title, plays: [], moments: [], loves: [], verdicts: [] };
+      t = { key, artistKey: canonArtist(ref.artist), artist: ref.artist, title: ref.title, plays: [], moments: [], loves: [], verdicts: [], names: [] };
       tracks.set(key, t);
     }
     const nk = nameKey(ref);
@@ -272,7 +274,9 @@ export function buildWorld(ws: WsRecord[], rawEvents: NavaEvent[]): World {
   }
 
   for (const t of tracks.values()) {
-    const best = [...(variantCount.get(t.key)?.values() ?? [])].sort((a, b) => b.n - a.n)[0];
+    const ranked = [...(variantCount.get(t.key)?.values() ?? [])].sort((a, b) => b.n - a.n);
+    t.names = ranked.map((v) => v.ref);
+    const best = ranked[0];
     if (best) {
       t.artist = best.ref.artist;
       t.title = best.ref.title;
@@ -328,4 +332,11 @@ export function language(a: Artist | undefined): 'persian' | 'other' | 'unknown'
   if (a.persian === true) return 'persian';
   if (a.persian === false) return 'other';
   return a.scriptHint ? 'persian' : 'unknown';
+}
+
+/** What an event needs to know about a track: its details, never its derived key. */
+export function refOf(t: TrackRef): TrackRef {
+  const ref: TrackRef = { artist: t.artist, title: t.title };
+  for (const f of ['album', 'url', 'art', 'appleId', 'preview', 'appleUrl'] as const) if (t[f] !== undefined) (ref as unknown as Record<string, unknown>)[f] = t[f];
+  return ref;
 }

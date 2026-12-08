@@ -1,0 +1,16 @@
+
+
+
+{
+ "resultCount":2,
+ "results": [
+{"wrapperType":"track", "kind":"song", "artistId":90369513, "collectionId":6793094481, "trackId":6793094487, "artistName":"Abdolvahab Shahidi", "collectionName":"The Masters Of Persian Traditional Music, Oud (Instrumental)", "trackName":"Dashti", "collectionCensoredName":"The Masters Of Persian Traditional Music, Oud (Instrumental)", "trackCensoredName":"Dashti", "artistViewUrl":"https://music.apple.com/gb/artist/abdolvahab-shahidi/90369513?uo=4", "collectionViewUrl":"https://music.apple.com/gb/album/dashti/6793094481?i=6793094487&uo=4", "trackViewUrl":"https://music.apple.com/gb/album/dashti/6793094481?i=6793094487&uo=4", 
+"previewUrl":"https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/7f/00/ec/7f00ec42-d22a-0d83-e430-aa0c93fa31a9/mzaf_13397135121373433377.plus.aac.p.m4a", "artworkUrl30":"https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/11/7c/a2/117ca267-27f8-52e4-9b42-6d8229ef9063/26UMGIM89334.rgb.jpg/30x30bb.jpg", "artworkUrl60":"https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/11/7c/a2/117ca267-27f8-52e4-9b42-6d8229ef9063/26UMGIM89334.rgb.jpg/60x60bb.jpg", "artworkUrl100":"https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/11/7c/a2/117ca267-27f8-52e4-9b42-6d8229ef9063/26UMGIM89334.rgb.jpg/100x100bb.jpg", "collectionPrice":10.99, "trackPrice":-1.00, "releaseDate":"1991-11-27T12:00:00Z", "collectionExplicitness":"notExplicit", "trackExplicitness":"notExplicit", "discCount":1, "discNumber":1, "trackCount":4, "trackNumber":1, "trackTimeMillis":763293, "country":"GBR", "currency":"GBP", "primaryGenreName":"Pop", "isStreamable":true}, 
+{"wrapperType":"track", "kind":"song", "artistId":1600073726, "collectionId":6840994432, "trackId":6840994433, "artistName":"Apollo", "collectionName":"Dashti - Single", "trackName":"Dashti", "collectionCensoredName":"Dashti - Single", "trackCensoredName":"Dashti", "artistViewUrl":"https://music.apple.com/gb/artist/apollo/1600073726?uo=4", "collectionViewUrl":"https://music.apple.com/gb/album/dashti/6840994432?i=6840994433&uo=4", "trackViewUrl":"https://music.apple.com/gb/album/dashti/6840994432?i=6840994433&uo=4", 
+"previewUrl":"https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/21/e4/49/21e44906-2fed-fa94-f4a1-516fd8dcf607/mzaf_16910790925427836080.plus.aac.p.m4a", 
+"artworkUrl30":"https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/e1/ec/b1/e1ecb138-2f43-6b4b-47c1-7cddf88034f3/ae01cda8-94a1-443c-98fb-37e6e04da671.jpg/30x30bb.jpg", 
+"artworkUrl60":"https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/e1/ec/b1/e1ecb138-2f43-6b4b-47c1-7cddf88034f3/ae01cda8-94a1-443c-98fb-37e6e04da671.jpg/60x60bb.jpg", 
+"artworkUrl100":"https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/e1/ec/b1/e1ecb138-2f43-6b4b-47c1-7cddf88034f3/ae01cda8-94a1-443c-98fb-37e6e04da671.jpg/100x100bb.jpg", "collectionPrice":0.99, "trackPrice":0.99, "releaseDate":"2026-11-02T08:00:00Z", "collectionExplicitness":"notExplicit", "trackExplicitness":"notExplicit", "discCount":1, "discNumber":1, "trackCount":1, "trackNumber":1, "trackTimeMillis":488281, "country":"GBR", "currency":"GBP", "primaryGenreName":"New Age", "isStreamable":true}]
+}
+
+

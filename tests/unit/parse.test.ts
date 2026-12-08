@@ -92,3 +92,26 @@ describe('now playing', () => {
     expect(parseNow(line('nowplaying', 1765190010000), 1765190010000 + 412_000 + 6 * 60_000)).toBeUndefined();
   });
 });
+
+import apple from '../fixtures/apple-search.json';
+import sc from '../fixtures/oembed-soundcloud.json';
+import yt from '../fixtures/oembed-youtube.json';
+import { parseApple, parseOembed } from '../../src/domain/parse';
+
+describe('Apple search and oEmbed', () => {
+  it('reads Apple songs with previews and bigger artwork', () => {
+    const songs = parseApple(apple);
+    expect(songs[0]).toMatchObject({ artist: 'Abdolvahab Shahidi', title: 'Dashti', appleId: 6793094487, released: '1991' });
+    expect(songs[0].preview).toMatch(/^https:\/\/audio-ssl\.itunes\.apple\.com\//);
+    expect(songs[0].art).toContain('/300x300bb.');
+    expect(parseApple({ results: [{ wrapperType: 'artist' }, { wrapperType: 'track', kind: 'song' }] })).toEqual([]);
+    expect(parseApple('nonsense')).toEqual([]);
+  });
+
+  it('guesses artist and title from oEmbed, and finds the SoundCloud track id', () => {
+    expect(parseOembed(sc, 'https://soundcloud.com/forss/flickermood')).toMatchObject({ artist: 'Forss', title: 'Flickermood', soundcloudId: 293 });
+    expect(parseOembed(yt, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ')).toMatchObject({ artist: 'Rick Astley', title: 'Never Gonna Give You Up (Official Video) (4K Remaster)' });
+    expect(parseOembed({ title: 'Shajarian - Bidad', author_name: 'Music Channel - Topic' }, 'https://youtu.be/x')).toMatchObject({ artist: 'Shajarian', title: 'Bidad' });
+    expect(parseOembed({}, 'x')).toBeUndefined();
+  });
+});

@@ -47,3 +47,6 @@ export async function copy(text: string, done = 'Copied', onFailure?: () => void
     }
   }
 }
+
+/** The seed session's search, kept while you describe a song and come back. */
+export const seedSearch = $state({ term: '', searched: '', results: [] as import('../domain/parse').AppleSong[] });

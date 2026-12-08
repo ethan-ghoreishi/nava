@@ -39,7 +39,8 @@ export interface Play extends TrackRef {
   source: string;
 }
 
-export type Trigger = 'repeat' | 'return' | 'love' | 'paste' | 'seed';
+/** Why a moment was described: what brought the track up, or 'chosen' when you opened it yourself. */
+export type Trigger = 'repeat' | 'return' | 'love' | 'paste' | 'seed' | 'chosen';
 
 interface Base {
   /** Random id: union-by-id makes syncing idempotent. */

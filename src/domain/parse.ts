@@ -114,3 +114,68 @@ export function parseNow(line: unknown, now = Date.now()): NowPlaying | undefine
   const { started: _s, duration, source, ...track } = s;
   return { track, state, started, t, duration, source };
 }
+
+/** An Apple catalogue song, as Nava keeps it. */
+export interface AppleSong extends TrackRef {
+  appleId: number;
+  artistId?: number;
+  released?: string;
+  genre?: string;
+}
+
+/** iTunes Search / Lookup results → songs with previews. Anything without an id, artist or title is skipped. */
+export function parseApple(json: unknown): AppleSong[] {
+  const results = obj(json).results;
+  if (!Array.isArray(results)) return [];
+  const out: AppleSong[] = [];
+  for (const raw of results) {
+    const r = obj(raw);
+    if (r.wrapperType !== 'track' || r.kind !== 'song') continue;
+    const appleId = num(r.trackId);
+    const artist = str(r.artistName);
+    const title = str(r.trackName);
+    if (!appleId || !artist || !title) continue;
+    const art = safeUrl(r.artworkUrl100);
+    out.push({
+      appleId,
+      artist,
+      title,
+      album: str(r.collectionName),
+      art: art?.replace(/\/100x100bb\./, '/300x300bb.'),
+      preview: safeUrl(r.previewUrl),
+      appleUrl: safeUrl(r.trackViewUrl),
+      artistId: num(r.artistId),
+      released: str(r.releaseDate, 30)?.slice(0, 4),
+      genre: str(r.primaryGenreName, 60),
+    });
+  }
+  return out;
+}
+
+/** "Artist - Title" (or "Artist – Title"), as uploads are usually named. */
+function splitDash(title: string): { artist: string; title: string } | undefined {
+  const m = title.match(/^(.+?)\s+[-–—]\s+(.+)$/);
+  return m ? { artist: m[1].trim(), title: m[2].trim() } : undefined;
+}
+
+/**
+ * A pasted SoundCloud or YouTube link, via oEmbed → a best guess at artist and title, for you to
+ * check. SoundCloud also gives its track id (for the station link).
+ */
+export function parseOembed(json: unknown, url: string): (TrackRef & { soundcloudId?: number }) | undefined {
+  const o = obj(json);
+  const author = str(o.author_name)?.replace(/\s*-\s*Topic$/, '').replace(/VEVO$/, '').trim();
+  let title = str(o.title);
+  if (!title) return undefined;
+  if (author && title.endsWith(` by ${author}`)) title = title.slice(0, -` by ${author}`.length).trim();
+  const split = splitDash(title);
+  const html = typeof o.html === 'string' ? o.html : '';
+  const scId = html.match(/api\.soundcloud\.com%2Ftracks%2F(\d+)/)?.[1];
+  return {
+    artist: split?.artist ?? author ?? 'Unknown',
+    title: split?.title ?? title,
+    url: safeUrl(url),
+    art: safeUrl(o.thumbnail_url),
+    soundcloudId: scId ? Number(scId) : undefined,
+  };
+}

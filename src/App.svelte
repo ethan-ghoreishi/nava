@@ -9,6 +9,8 @@
   import Library from './routes/Library.svelte';
   import Settings from './routes/Settings.svelte';
   import Track from './routes/Track.svelte';
+  import Describe from './routes/Describe.svelte';
+  import Seed from './routes/Seed.svelte';
 
   const tabs = [
     { href: '#/', path: '/', label: 'Now', icon: 'M4 12c2-5 4-5 6 0s4 5 6 0 4-5 4-5' },
@@ -17,7 +19,7 @@
 
   /** 'page' on the tab itself; 'true' on the tab a track page was opened from */
   const current = (p: string) => (section.tab !== p ? undefined : route.path === p ? 'page' : 'true');
-  const names: Record<string, string> = { '/': 'Now', '/library': 'Library', '/settings': 'Settings' };
+  const names: Record<string, string> = { '/': 'Now', '/library': 'Library', '/settings': 'Settings', '/seed': 'Songs that made you' };
   $effect(() => {
     document.title = names[route.path] ? `${names[route.path]} · Nava` : 'Nava';
   });
@@ -84,6 +86,12 @@
     <Library />
   {:else if route.path === '/settings'}
     <Settings />
+  {:else if route.path === '/seed'}
+    <Seed />
+  {:else if route.path.startsWith('/describe/')}
+    {#key `${route.path}?${route.params}`}
+      <Describe id={decodeURIComponent(route.path.slice(10))} params={route.params} />
+    {/key}
   {:else if route.path.startsWith('/t/')}
     {#key route.path}
       <Track id={decodeURIComponent(route.path.slice(3))} />
