@@ -13,14 +13,22 @@ $token = 'test-token-abcdefghij';
 file_put_contents("$web/nava-config.php", "<?php return ['token' => '$token', 'base' => '$data'];");
 $hookKey = substr(hash('sha256', 'nava-scrobble:' . $token), 0, 24);
 
-$port = 4600 + random_int(0, 300);
+$socket = stream_socket_server('tcp://127.0.0.1:0');
+$port = explode(':', stream_socket_get_name($socket, false))[1];
+fclose($socket);
 $server = proc_open(
-  [PHP_BINARY, '-S', "127.0.0.1:$port", '-t', $web],
+  // Own the process group so shutting down also stops all four PHP workers.
+  [PHP_BINARY, '-r', 'if (posix_setsid() < 0) exit(1); pcntl_exec(PHP_BINARY, array_slice($argv, 1));', '--', '-S', "127.0.0.1:$port", '-t', $web],
   [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']],
   $pipes,
   null,
   ['PHP_CLI_SERVER_WORKERS' => '4'],
 );
+$pid = proc_get_status($server)['pid'];
+register_shutdown_function(static function () use ($server, $pid) {
+  posix_kill(-$pid, SIGTERM);
+  proc_close($server);
+});
 $base = "http://127.0.0.1:$port/nava.php";
 for ($i = 0; $i < 50 && !@file_get_contents($base); $i++) {
   usleep(100_000);
@@ -74,7 +82,7 @@ $json = ['Content-Type: application/json'];
 // Health: open, says nothing stored.
 [$code, $h] = http('GET', $base);
 check($code === 200 && $h['ok'] === true && $h['service'] === 'nava', 'health answers');
-check($h['tokenSet'] === true && $h['writable'] === true && !isset($h['authed']), 'health without token: no stored detail');
+check(array_keys($h) === ['ok', 'service', 'version'], 'health without token: no stored detail');
 
 // Webhook.
 $scrobble = json_encode(['eventName' => 'scrobble', 'time' => 1, 'data' => ['song' => song('Shajarian', 'Bidad', 1765000000), 'songs' => [song('Shajarian', 'Bidad', 1765000000)], 'currentlyPlaying' => false]]);
@@ -106,7 +114,7 @@ check(preg_match('/^\d{4}-\d{2}:\d+$/', $cursor) === 1 && $r['more'] === false, 
 [, $r] = http('GET', "$base?now=1", null, $app);
 check(($r['now']['b']['eventName'] ?? '') === 'nowplaying', 'app: now playing readable');
 [, $r] = http('GET', $base, null, $app);
-check(($r['authed'] ?? false) === true && is_int($r['last']['ws']), 'health with token: last receive times');
+check(($r['authed'] ?? false) === true && $r['writable'] && is_int($r['last']['ws']), 'health with token: last receive times');
 
 // Pushing events: accepted, rejected per event, idempotent ids left to the client.
 $events = [
@@ -152,7 +160,7 @@ $file = glob("$data/ws-*.jsonl")[0];
 $end = $r['next'];
 file_put_contents($file, '{"v":1,"t":5,"b":{"eventName":"scr', FILE_APPEND);
 [, $r] = http('GET', "$base?log=ws&from=" . urlencode($end), null, $app);
-check($r['items'] === [] && $r['next'] === $end, 'torn line: reader waits before it');
+check($r['items'] === [] && $r['next'] === $end && $r['torn'], 'torn line: reader waits before it');
 http('POST', "$base?k=$hookKey", $scrobble, $json);
 [, $r] = http('GET', "$base?log=ws&from=" . urlencode($end), null, $app);
 check(count($r['items']) === 1 && $r['skipped'] === 1, 'torn line: skipped once closed off, next line intact');
@@ -161,16 +169,33 @@ check(count($r['items']) === 1 && $r['skipped'] === 1, 'torn line: skipped once 
 file_put_contents("$data/ws-2020-01.jsonl", '{"v":1,"t":1,"b":{"eventName":"scrobble"}}' . "\n" . '{"broken');
 [, $r] = http('GET', "$base?log=ws", null, $app);
 check($r['items'][0]['id'] === '2020-01:0' && $r['skipped'] >= 2, 'old month with a torn end: read past it');
+file_put_contents("$data/ws-2020-01.jsonl", str_repeat('x', 2097152));
+[, $r] = http('GET', "$base?log=ws", null, $app);
+check($r['more'] && $r['skipped'] === 1 && count($r['items']) === 1, 'page break passes an unterminated historical line');
+[, $r] = http('GET', "$base?log=ws&from=" . urlencode($r['next']), null, $app);
+check($r['ok'] && count($r['items']) > 0, 'next page can resume after a damaged month');
+
+[, $r] = http('GET', "$base?log=app&from=2020-02:1", null, $app);
+check(!$r['ok'], 'missing cursor month stops sync');
+[, $r] = http('GET', "$base?log=app&from=" . gmdate('Y-m') . ':999999', null, $app);
+check(!$r['ok'], 'truncated log stops sync');
+file_put_contents("$root/sentinel", 'untouched');
+symlink("$root/sentinel", "$data/ws-2021-02.jsonl");
+[, $r] = http('GET', "$base?log=ws", null, $app);
+check(!$r['ok'], 'never follow linked logs');
+rename($file, $file . '.saved');
+symlink("$root/sentinel", $file);
+[$code] = http('POST', "$base?k=$hookKey", $scrobble, $json);
+check($code === 500 && file_get_contents("$root/sentinel") === 'untouched', 'refuse a linked append destination');
 
 // No data folder: refuse, never write anywhere else.
 file_put_contents("$web/nava-config.php", "<?php return ['token' => '$token', 'base' => '$root/missing'];");
 [$code] = http('POST', "$base?k=$hookKey", $scrobble, $json);
 check($code === 500, 'no data folder: webhook refused');
-[, $r] = http('GET', $base);
+[, $r] = http('GET', $base, null, $app);
 check($r['writable'] === false, 'no data folder: health says not writable');
 check(!is_dir("$root/missing") && count(glob("$web/*")) === 2, 'no data folder: nothing written into the web folder');
 
-proc_terminate($server);
 exec('rm -rf ' . escapeshellarg($root));
 echo $failures === 0 ? "\nAll receiver checks passed.\n" : "\n$failures receiver check(s) failed.\n";
 exit($failures === 0 ? 0 : 1);

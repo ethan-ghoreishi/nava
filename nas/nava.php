@@ -17,7 +17,7 @@
 // never committed):  <?php return ['token' => '...', 'base' => '/volume1/nava-data'];
 declare(strict_types=1);
 
-const VERSION = 1;
+const VERSION = 2;
 const MAX_WEBHOOK = 262144;   // one webhook body
 const MAX_PUSH = 1048576;     // one push of Nava events
 const MAX_EVENT = 32768;      // one Nava event, encoded
@@ -74,7 +74,8 @@ function read_body(int $max): ?string {
 }
 
 function writable(string $base): bool {
-  return is_dir($base) && is_writable($base);
+  return ($base === '/volume1/nava-data' || PHP_SAPI === 'cli-server')
+    && !is_link($base) && is_dir($base) && is_readable($base) && is_writable($base);
 }
 
 /**
@@ -85,24 +86,24 @@ function append(string $base, string $kind, string $lines): bool {
   if (!writable($base)) {
     return false;
   }
-  $fh = @fopen("$base/$kind-" . gmdate('Y-m') . '.jsonl', 'c+b');
+  $path = "$base/$kind-" . gmdate('Y-m') . '.jsonl';
+  if (is_link($path) || (file_exists($path) && !is_file($path))) return false;
+  $fh = @fopen($path, 'c+b');
   if (!$fh) {
     return false;
   }
   $ok = false;
   if (flock($fh, LOCK_EX)) {
-    fseek($fh, 0, SEEK_END);
-    $size = ftell($fh);
+    if (fseek($fh, 0, SEEK_END) !== 0 || ($size = ftell($fh)) === false) return false;
     if ($size > 0) {
-      fseek($fh, -1, SEEK_END);
+      if (fseek($fh, -1, SEEK_END) !== 0) return false;
       if (fread($fh, 1) !== "\n") {
         $lines = "\n" . $lines;
       }
-      fseek($fh, 0, SEEK_END);
+      if (fseek($fh, 0, SEEK_END) !== 0) return false;
     }
     if ($size + strlen($lines) <= MAX_FILE) {
-      $ok = fwrite($fh, $lines) === strlen($lines);
-      fflush($fh);
+      $ok = fwrite($fh, $lines) === strlen($lines) && fflush($fh) && (!function_exists('fsync') || fsync($fh));
     }
     flock($fh, LOCK_UN);
   }
@@ -110,18 +111,26 @@ function append(string $base, string $kind, string $lines): bool {
   return $ok;
 }
 
-function write_atomic(string $file, string $body): void {
+function write_atomic(string $file, string $body): bool {
   $tmp = $file . '.' . bin2hex(random_bytes(4)) . '.tmp';
-  if (@file_put_contents($tmp, $body) !== false && !@rename($tmp, $file)) {
-    @unlink($tmp);
-  }
+  $fh = @fopen($tmp, 'xb');
+  if (!$fh) return false;
+  $ok = fwrite($fh, $body) === strlen($body) && fflush($fh);
+  fclose($fh);
+  if ($ok && @rename($tmp, $file)) return true;
+  @unlink($tmp);
+  return false;
 }
 
 /** Monthly files of one log, oldest first: ['2026-12' => path, ...]. */
 function months(string $base, string $kind): array {
   $out = [];
-  foreach (glob("$base/$kind-*.jsonl") ?: [] as $path) {
-    if (preg_match('/-(\d{4}-\d{2})\.jsonl$/', $path, $m)) {
+  if (!writable($base)) fail('data folder unavailable');
+  $paths = glob("$base/$kind-*.jsonl");
+  if ($paths === false) fail('cannot list logs');
+  foreach ($paths as $path) {
+    if (preg_match('/^' . $kind . '-(\d{4}-\d{2})\.jsonl$/D', basename($path), $m)) {
+      if (is_link($path) || !is_file($path)) fail('invalid log file');
       $out[$m[1]] = $path;
     }
   }
@@ -137,6 +146,7 @@ function months(string $base, string $kind): array {
 function read_log(string $base, string $kind, string $from): array {
   $files = months($base, $kind);
   [$fromMonth, $fromOff] = array_pad(explode(':', $from, 2), 2, '0');
+  if ($from !== '' && !isset($files[$fromMonth])) fail('missing log month, check NAS backup');
   $newest = array_key_last($files);
   $items = [];
   $skipped = 0;
@@ -148,14 +158,13 @@ function read_log(string $base, string $kind, string $from): array {
     }
     $off = ($month === $fromMonth) ? max(0, (int) $fromOff) : 0;
     $fh = @fopen($path, 'rb');
-    if (!$fh) {
-      return ['items' => $items, 'next' => $next, 'more' => true, 'skipped' => $skipped];
+    if (!$fh || !flock($fh, LOCK_SH)) fail('cannot read log');
+    if ($off && (fseek($fh, $off - 1) !== 0 || fread($fh, 1) !== "\n")) {
+      fail('log changed, check NAS backup');
     }
-    flock($fh, LOCK_SH);
-    fseek($fh, $off);
     while (($line = fgets($fh)) !== false) {
       if (substr($line, -1) !== "\n" && $month === $newest) {
-        break;
+        return ['items' => $items, 'next' => "$month:$off", 'more' => false, 'skipped' => $skipped, 'torn' => true];
       }
       $id = "$month:$off";
       $off += strlen($line);
@@ -166,12 +175,14 @@ function read_log(string $base, string $kind, string $from): array {
         $skipped++;
       }
       $bytes += strlen($line);
-      if ($bytes >= READ_BYTES) {
+      // Never give out a cursor just after an unterminated historic line.
+      if ($bytes >= READ_BYTES && substr($line, -1) === "\n") {
         flock($fh, LOCK_UN);
         fclose($fh);
         return ['items' => $items, 'next' => "$month:$off", 'more' => true, 'skipped' => $skipped];
       }
     }
+    if (!feof($fh)) fail('cannot finish reading log');
     flock($fh, LOCK_UN);
     fclose($fh);
     $next = "$month:$off";
@@ -190,7 +201,7 @@ function event_problem($e): ?string {
   if (!is_string($e['type'] ?? null) || !preg_match('/^[a-z-]{1,40}$/', $e['type'])) {
     return 'bad type';
   }
-  if (!is_int($e['at'] ?? null) && !is_float($e['at'] ?? null)) {
+  if (!is_int($e['at'] ?? null) || $e['at'] < 0 || $e['at'] > 8640000000000000) {
     return 'bad time';
   }
   return null;
@@ -222,7 +233,7 @@ if ($isHook) {
   if ($method !== 'POST') {
     reply(405, ['ok' => false, 'error' => 'POST only']);
   }
-  if (!token_set($TOKEN) || !hash_equals(scrobble_token($TOKEN), (string) $_GET['k'])) {
+  if (!is_string($_GET['k']) || !token_set($TOKEN) || !hash_equals(scrobble_token($TOKEN), (string) $_GET['k'])) {
     reply(403, ['ok' => false, 'error' => 'bad token']);
   }
   $raw = read_body(MAX_WEBHOOK);
@@ -238,8 +249,8 @@ if ($isHook) {
   if (!append($BASE, $listened ? 'ws' : 'np', $line . "\n")) {
     reply(500, ['ok' => false, 'error' => 'could not write']);
   }
-  if (!$listened) {
-    write_atomic("$BASE/now.json", $line);
+  if (!$listened && !write_atomic("$BASE/now.json", $line)) {
+    reply(500, ['ok' => false, 'error' => 'could not update now playing']);
   }
   reply(200, ['ok' => true]);
 }
@@ -253,17 +264,16 @@ if ($method === 'GET' && !isset($_GET['log']) && !isset($_GET['now'])) {
     'ok' => true,
     'service' => 'nava',
     'version' => VERSION,
-    'tokenSet' => token_set($TOKEN),
-    'writable' => writable($BASE),
-    'openBasedir' => (string) ini_get('open_basedir'),
   ];
   if ($authed) {
+    $health += ['authed' => true, 'tokenSet' => true, 'writable' => writable($BASE)];
+    if (!$health['writable']) reply(200, $health);
     $last = [];
     foreach (['ws', 'np', 'app'] as $kind) {
       $files = months($BASE, $kind);
       $last[$kind] = $files ? filemtime(end($files)) * 1000 : null;
     }
-    $health += ['authed' => true, 'last' => $last];
+    $health['last'] = $last;
   }
   reply(200, $health);
 }
@@ -276,6 +286,7 @@ if (!writable($BASE)) {
 }
 
 if ($method === 'GET' && isset($_GET['now'])) {
+  if (is_link("$BASE/now.json")) fail('invalid now playing file');
   $now = @file_get_contents("$BASE/now.json");
   reply(200, ['ok' => true, 'now' => $now ? json_decode($now, true) : null]);
 }
