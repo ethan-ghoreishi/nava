@@ -56,7 +56,7 @@ const ws = (artist: string, title: string, at: number): WsRecord => ({
 describe('the Lab on real folds', () => {
   it('one track tagged ten times counts once', () => {
     const w = buildWorld([], Array.from({ length: 10 }, () => moment('شجریان', 'Bidad', ['longing'])));
-    expect(portrait(w).rows.find((r) => r.word === 'longing')).toMatchObject({ all: 1, persian: 1 });
+    expect(portrait(w).rows.find((r) => r.word === 'longing')).toMatchObject({ all: 1, persian: 0 });
   });
 
   it('leaves out tracks first met through Explore, and says how many', () => {
@@ -64,8 +64,9 @@ describe('the Lab on real folds', () => {
     expect(portrait(w)).toMatchObject({ tracks: 0, explore: 1 });
   });
 
-  it('Persian vs other uses only artists tagged or in Persian script', () => {
+  it('Persian vs other uses only explicitly tagged artists', () => {
     const events = [
+      ev({ type: 'artist', artist: 'شجریان', persian: true }),
       ...Array.from({ length: 5 }, (_, i) => moment('شجریان', `p${i}`, ['longing'])),
       ...Array.from({ length: 5 }, (_, i) => moment(`Other ${i}`, `o${i}`, ['joyful'])),
       ...Array.from({ length: 5 }, (_, i) => ev({ type: 'artist', artist: `Other ${i}`, persian: false })),
@@ -89,9 +90,9 @@ describe('the Lab on real folds', () => {
   it('a question leans only when the sign test says so; otherwise counts', () => {
     const voice = (i: number) => ev({ type: 'moment', moment: `q${i}`, track: { artist: 'شجریان', title: `v${i}` }, trigger: 'chosen', felt: [], pulls: ['voice'] });
     const memory = (i: number) => ev({ type: 'moment', moment: `r${i}`, track: { artist: 'شجریان', title: `m${i}` }, trigger: 'chosen', felt: [], pulls: ['memory'] });
-    const nineToOne = questions(buildWorld([], [...Array.from({ length: 9 }, (_, i) => voice(i)), memory(0)]))[0];
+    const nineToOne = questions(buildWorld([], [ev({ type: 'artist', artist: 'شجریان', persian: true }), ...Array.from({ length: 9 }, (_, i) => voice(i)), memory(0)]))[0];
     expect(nineToOne.leaning).toMatchObject({ answer: 'the voice', a: 9, b: 1 });
-    const sevenToThree = questions(buildWorld([], [...Array.from({ length: 7 }, (_, i) => voice(i)), ...Array.from({ length: 3 }, (_, i) => memory(i))]))[0];
+    const sevenToThree = questions(buildWorld([], [ev({ type: 'artist', artist: 'شجریان', persian: true }), ...Array.from({ length: 7 }, (_, i) => voice(i)), ...Array.from({ length: 3 }, (_, i) => memory(i))]))[0];
     expect(sevenToThree.leaning).toBeUndefined();
     expect(sevenToThree.answers.find((a) => a.id === 'voice')?.total).toBe(7);
   });

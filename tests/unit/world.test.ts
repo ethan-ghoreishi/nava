@@ -79,10 +79,10 @@ describe('track identity', () => {
     expect(w.unreadable).toBe(3);
   });
 
-  it('suggests Persian from Arabic script only; Latin names stay unknown until you say', () => {
+  it('uses only confirmed artist tags in comparisons', () => {
     const w = buildWorld([ws('شجریان', 'x', T0), ws('Shahram Nazeri', 'y', T0)], [ev({ type: 'artist', artist: 'Shahram Nazeri', persian: true })]);
     const langs = [...w.artists.values()].map((a) => [a.name, language(a)]);
-    expect(langs).toEqual(expect.arrayContaining([['شجریان', 'persian'], ['Shahram Nazeri', 'persian']]));
+    expect(langs).toEqual(expect.arrayContaining([['شجریان', 'unknown'], ['Shahram Nazeri', 'persian']]));
     expect(language(buildWorld([ws('Nick Drake', 'z', T0)], []).artists.values().next().value)).toBe('unknown');
   });
 });

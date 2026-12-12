@@ -7,10 +7,10 @@ const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 
   version: string;
 };
 
-const ART = /^https:\/\/([a-z0-9-]+\.mzstatic\.com|[a-z0-9-]+\.sndcdn\.com|i\.ytimg\.com)\/.*/i;
+const ART = /^https:\/\/(i\.scdn\.co|[a-z0-9-]+\.sndcdn\.com|i\.ytimg\.com)\/.*/i;
 
 export default defineConfig(({ command, mode, isPreview }) => ({
-  // GitHub Pages project site. IndexedDB belongs to this origin+path: never move it casually.
+  // GitHub Pages project site. IndexedDB is shared by all paths on this origin.
   base: command === 'build' || isPreview ? '/nava/' : '/',
   server: { port: 5491, strictPort: true },
   preview: { port: 4491, strictPort: true },
@@ -32,11 +32,12 @@ export default defineConfig(({ command, mode, isPreview }) => ({
             "default-src 'self'",
             "script-src 'self'",
             "style-src 'self' 'unsafe-inline'",
-            "img-src 'self' data: https://*.mzstatic.com https://*.sndcdn.com https://i.ytimg.com",
-            "media-src https://*.itunes.apple.com",
+            "img-src 'self' data: https://i.scdn.co https://*.sndcdn.com https://i.ytimg.com",
+            "frame-src https://w.soundcloud.com https://www.youtube-nocookie.com https://open.spotify.com https://embed.music.apple.com",
+            "form-action 'none'",
             // The receiver on the NAS: its Tailscale name (iPhone, anywhere) and its QuickConnect name, which a
             // Mac on home Wi-Fi points at the NAS with one /etc/hosts line (no Tailscale there). Wildcard keeps the id out of this public repo.
-            "connect-src 'self' https://itunes.apple.com https://soundcloud.com https://www.youtube.com https://ds220plus.taild1d1f7.ts.net https://*.direct.quickconnect.to",
+            "connect-src 'self' https://itunes.apple.com https://soundcloud.com https://www.youtube.com https://open.spotify.com https://ds220plus.taild1d1f7.ts.net https://*.direct.quickconnect.to",
             "object-src 'none'",
             "base-uri 'self'",
           ].join('; ')}" />`,
@@ -66,7 +67,7 @@ export default defineConfig(({ command, mode, isPreview }) => ({
                   urlPattern: ART,
                   handler: 'CacheFirst',
                   options: {
-                    cacheName: 'artwork',
+                    cacheName: 'nava-artwork',
                     expiration: { maxEntries: 2000, maxAgeSeconds: 60 * 60 * 24 * 180, purgeOnQuotaError: true },
                     cacheableResponse: { statuses: [0, 200] },
                   },

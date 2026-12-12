@@ -24,7 +24,6 @@ export interface TrackRef {
   art?: string;
   /** Apple catalogue id, when it came from Apple search. */
   appleId?: number;
-  preview?: string;
   /** Apple Music page, for the attribution link. */
   appleUrl?: string;
 }
@@ -74,12 +73,20 @@ export interface MomentEvent extends Base {
   moment: string;
   track: TrackRef;
   trigger: Trigger;
+  enjoyment?: 'yes' | 'mixed' | 'no';
+  resists?: string[];
   felt: string[];
   sounds?: string;
   pulls: string[];
   dastgah?: string;
   note?: string;
   deleted?: boolean;
+}
+
+export interface LinkEvent extends Base {
+  type: 'link';
+  track: TrackRef;
+  url: string | null;
 }
 
 /** Put an inbox item away without describing it. */
@@ -157,6 +164,8 @@ export interface NotMeEvent extends Base {
 }
 
 export type NavaEvent =
+  | (Base & { type: 'discovery'; track: TrackRef })
+  | LinkEvent
   | PlayEvent
   | LoveEvent
   | MomentEvent

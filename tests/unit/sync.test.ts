@@ -3,8 +3,9 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import Dexie from 'dexie';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { spawn, execSync, type ChildProcess } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, mkdirSync, copyFileSync, writeFileSync, rmSync } from 'node:fs';
+import { once } from 'node:events';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import song from '../fixtures/ws-song.json';
@@ -20,17 +21,13 @@ beforeAll(async () => {
   mkdirSync(join(dir, 'data'));
   copyFileSync('nas/nava.php', join(dir, 'web/nava.php'));
   writeFileSync(join(dir, 'web/nava-config.php'), `<?php return ['token' => '${token}', 'base' => '${join(dir, 'data')}'];`);
-  const port = 4800 + Math.floor(Math.random() * 300);
-  server = spawn('php', ['-S', `127.0.0.1:${port}`, '-t', join(dir, 'web')], { stdio: 'ignore', env: { ...process.env, PHP_CLI_SERVER_WORKERS: '2' } });
+  server = spawn('php', ['-S', '127.0.0.1:0', '-t', join(dir, 'web')], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const [banner] = await once(server.stderr!, 'data');
+  const port = String(banner).match(/127\.0\.0\.1:(\d+)/)?.[1];
+  if (!port) throw new Error('The temporary PHP server failed to start.');
+  server.stderr!.resume();
   url = `http://127.0.0.1:${port}/nava.php`;
-  for (let i = 0; i < 50; i++) {
-    try {
-      if ((await fetch(url)).ok) break;
-    } catch {
-      /* not up yet */
-    }
-    await new Promise((r) => setTimeout(r, 100));
-  }
+  expect(await (await fetch(url)).json()).toMatchObject({ service: 'nava' });
 });
 
 afterAll(() => {
@@ -60,7 +57,6 @@ async function scrobble(key: string, title: string, start: number) {
 
 describe('sync with the receiver', () => {
   it('pushes, pulls, converges, and restores a fresh device', async () => {
-    expect(execSync('php -v').toString()).toContain('PHP');
     const phone = await device();
     const key = new URL(await phone.webhookUrl({ url, token })).searchParams.get('k')!;
     await scrobble(key, 'Bidad', 1765190000);
@@ -111,4 +107,38 @@ describe('sync with the receiver', () => {
     await d.setKv('receiver', { url: 'http://127.0.0.1:1/nava.php', token });
     await expect(d.sync()).rejects.toThrow("Couldn't reach the NAS");
   });
+});
+
+it('keeps unacknowledged changes, reports unreadable rows and refuses stalled cursors', async () => {
+  const d = await device();
+  const e = await d.record({ type: 'love', track: { artist: 'A', title: 'B' } });
+  const reply = (data: object) => new Response(JSON.stringify({ ok: true, ...data }));
+  const request = vi.spyOn(globalThis, 'fetch');
+  try {
+    request.mockResolvedValueOnce(reply({ accepted: ['unknown'], rejected: [] }));
+    await expect(d.sync()).rejects.toThrow('acknowledge');
+    expect((await d.db.events.get(e.id))?.pushed).toBe(0);
+    request.mockResolvedValueOnce(reply({ accepted: [e.id], rejected: [] }))
+      .mockResolvedValueOnce(reply({ items: [{ e: null }], more: true, next: '2026-12:6', skipped: 2 }))
+      .mockResolvedValueOnce(reply({ items: [], more: true, next: '2026-12:6', skipped: 0 }));
+    await expect(d.sync()).rejects.toThrow('stalled');
+    expect(await d.getKv('skipped:app', 0)).toBe(3);
+    expect(await d.getKv('cursor:app', '')).toBe('2026-12:6');
+    expect(await d.getKv('lastSync', null)).toBeNull();
+    expect(request.mock.calls[0][1]).toMatchObject({ redirect: 'error', credentials: 'omit' });
+  } finally { request.mockRestore(); }
+});
+
+it('round-trips an export into a separate device, without credentials or duplicates', async () => {
+  const a = await device();
+  const file = await import('../../src/lib/backup');
+  await a.record({ type: 'love', track: { artist: 'الف', title: 'ب' } });
+  await a.db.ws.add({ id: 'x', t: Date.now(), body: { eventName: 'scrobble' } });
+  const text = await (await file.exportAll()).text();
+  expect(text).not.toContain(token);
+  const b = await device();
+  const backup = await import('../../src/lib/backup');
+  expect(await backup.importExport(text)).toEqual({ events: 1, ws: 1, rejected: [] });
+  expect(await backup.importExport(text)).toEqual({ events: 0, ws: 0, rejected: [] });
+  expect(await b.db.events.where('pushed').equals(0).count()).toBe(1);
 });

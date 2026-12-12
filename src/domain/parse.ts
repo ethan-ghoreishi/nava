@@ -1,7 +1,7 @@
 // Parsers for outside data. Everything here is untrusted: Web Scrobbler's webhook body is its
 // internal song format (may change), so every field is checked and anything unreadable counted.
 
-import { safeUrl, str } from './text';
+import { artwork, safeUrl, str, validTime } from './text';
 import type { Play, TrackRef, WsRecord } from './types';
 
 export interface WsLove {
@@ -36,14 +36,15 @@ export function readSong(song: unknown): (TrackRef & { started?: number; duratio
   const title = str(processed.track) ?? str(parsed.track);
   if (!artist || !title) return undefined;
   const start = num(metadata.startTimestamp);
+  const started = start && Math.round(start < 1e11 ? start * 1000 : start);
+  if (started && !validTime(started)) return undefined;
   return {
     artist,
     title,
     album: str(processed.album) ?? str(parsed.album),
     url: safeUrl(parsed.originUrl),
-    art: safeUrl(parsed.trackArt) ?? safeUrl(metadata.trackArtUrl),
-    // startTimestamp is in seconds.
-    started: start ? Math.round(start * 1000) : undefined,
+    art: artwork(parsed.trackArt) ?? artwork(metadata.trackArtUrl),
+    started,
     duration: num(parsed.duration) ?? num(processed.duration),
     source: str(metadata.label, 60) ?? str(obj(s.connector).label, 60) ?? 'Web Scrobbler',
   };
@@ -69,7 +70,11 @@ export function parseWs(records: WsRecord[]): ParsedWs {
   for (const r of records) {
     const body = obj(r.body);
     const data = obj(body.data);
-    const sent = num(body.time) ?? r.t;
+    const sent = validTime(body.time) ? body.time : r.t;
+    if (!validTime(sent)) {
+      unreadable++;
+      continue;
+    }
     if (body.eventName === 'scrobble') {
       const songs = Array.isArray(data.songs) && data.songs.length ? data.songs : [data.song];
       for (const song of songs) {
@@ -104,13 +109,13 @@ export function parseNow(line: unknown, now = Date.now()): NowPlaying | undefine
   const body = obj(l.b);
   const t = num(l.t);
   const s = readSong(obj(body.data).song);
-  if (!s || !t) return undefined;
+  if (!s || !t || t > now + 60_000) return undefined;
   const state = body.eventName === 'paused' ? 'paused' : body.eventName === 'nowplaying' || body.eventName === 'resumedplaying' ? 'playing' : undefined;
   if (!state) return undefined;
   const started = s.started ?? t;
   // Stale after the track's length (or 15 minutes), plus a little slack; paused ones after an hour.
   const limit = state === 'paused' ? 60 * 60_000 : (s.duration ? s.duration * 1000 : 15 * 60_000) + 5 * 60_000;
-  if (now - Math.max(t, started) > limit) return undefined;
+  if (now - t > limit) return undefined;
   const { started: _s, duration, source, ...track } = s;
   return { track, state, started, t, duration, source };
 }
@@ -123,11 +128,12 @@ export interface AppleSong extends TrackRef {
   genre?: string;
 }
 
-/** iTunes Search / Lookup results → songs with previews. Anything without an id, artist or title is skipped. */
+/** iTunes Search / Lookup results → songs. Anything without an id, artist or title is skipped. */
 export function parseApple(json: unknown): AppleSong[] {
   const results = obj(json).results;
   if (!Array.isArray(results)) return [];
   const out: AppleSong[] = [];
+  const seen = new Set<number>();
   for (const raw of results) {
     const r = obj(raw);
     if (r.wrapperType !== 'track' || r.kind !== 'song') continue;
@@ -135,14 +141,13 @@ export function parseApple(json: unknown): AppleSong[] {
     const artist = str(r.artistName);
     const title = str(r.trackName);
     if (!appleId || !artist || !title) continue;
-    const art = safeUrl(r.artworkUrl100);
+    if (!Number.isSafeInteger(appleId) || seen.has(appleId)) continue;
+    seen.add(appleId);
     out.push({
       appleId,
       artist,
       title,
       album: str(r.collectionName),
-      art: art?.replace(/\/100x100bb\./, '/300x300bb.'),
-      preview: safeUrl(r.previewUrl),
       appleUrl: safeUrl(r.trackViewUrl),
       artistId: num(r.artistId),
       released: str(r.releaseDate, 30)?.slice(0, 4),
@@ -158,24 +163,19 @@ function splitDash(title: string): { artist: string; title: string } | undefined
   return m ? { artist: m[1].trim(), title: m[2].trim() } : undefined;
 }
 
-/**
- * A pasted SoundCloud or YouTube link, via oEmbed → a best guess at artist and title, for you to
- * check. SoundCloud also gives its track id (for the station link).
- */
-export function parseOembed(json: unknown, url: string): (TrackRef & { soundcloudId?: number }) | undefined {
+/** oEmbed metadata is a suggestion. Never use the provider's HTML. */
+export function parseOembed(json: unknown, url: string): TrackRef | undefined {
   const o = obj(json);
   const author = str(o.author_name)?.replace(/\s*-\s*Topic$/, '').replace(/VEVO$/, '').trim();
   let title = str(o.title);
   if (!title) return undefined;
+  if (url.startsWith('https://open.spotify.com/')) return { url, title, artist: '' };
   if (author && title.endsWith(` by ${author}`)) title = title.slice(0, -` by ${author}`.length).trim();
   const split = splitDash(title);
-  const html = typeof o.html === 'string' ? o.html : '';
-  const scId = html.match(/api\.soundcloud\.com%2Ftracks%2F(\d+)/)?.[1];
   return {
-    artist: split?.artist ?? author ?? 'Unknown',
+    artist: split?.artist ?? author ?? '',
     title: split?.title ?? title,
     url: safeUrl(url),
-    art: safeUrl(o.thumbnail_url),
-    soundcloudId: scId ? Number(scId) : undefined,
+    art: artwork(o.thumbnail_url),
   };
 }

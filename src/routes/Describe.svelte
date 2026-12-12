@@ -1,27 +1,29 @@
 <script lang="ts">
   import { store } from '../lib/store.svelte';
-  import { newId, record } from '../lib/db';
+  import { db, newId, record } from '../lib/db';
   import { go, trackHref } from '../lib/router.svelte';
   import { errorText, toast } from '../lib/ui.svelte';
   import { when } from '../lib/format';
   import { FELT, PULLS, SOUNDS, label } from '../domain/vocab';
-  import { ALL_MODES, detectMode, modeById } from '../domain/dastgah';
+  import { ALL_MODES, detectMode } from '../domain/dastgah';
   import { echo } from '../domain/moments';
   import { openKeys } from '../domain/inbox';
-  import { language, refOf } from '../domain/world';
+  import { refOf } from '../domain/world';
   import type { AdmireEvent, DismissEvent, MomentEvent, Trigger } from '../domain/types';
   import TrackLine from '../components/TrackLine.svelte';
-  import Story from '../components/Story.svelte';
-  import PreviewButton from '../components/PreviewButton.svelte';
+  import Listen from '../components/Listen.svelte';
 
   let { id, params }: { id: string; params: URLSearchParams } = $props();
   const snap = $derived(store.snap);
   const key = $derived(snap.world.find(id) ?? id);
   const t = $derived(snap.world.tracks.get(key));
   const editing = $derived(params.get('m') ?? undefined);
-  const trigger = $derived((params.get('from') as Trigger) || 'chosen');
+  const from = $derived(params.get('from') as Trigger);
+  const trigger = $derived(['repeat', 'return', 'love', 'paste', 'seed'].includes(from) ? from : 'chosen');
   const back = $derived(params.get('back') || '');
 
+  let enjoyment = $state<MomentEvent['enjoyment']>();
+  let resists = $state<string[]>([]);
   let felt = $state<string[]>([]);
   let sounds = $state<string | undefined>();
   let pulls = $state<string[]>([]);
@@ -43,6 +45,8 @@
     if (loaded || !snap.ready || !t) return;
     const m = editing ? t.moments.find((x) => x.id === editing) : undefined;
     if (m) {
+      enjoyment = m.enjoyment;
+      resists = [...m.resists];
       felt = [...m.felt];
       sounds = m.sounds;
       pulls = [...m.pulls];
@@ -53,8 +57,10 @@
   });
 
   const suggested = $derived(t ? detectMode(t.title, t.album) : undefined);
-  const lang = $derived(t ? language(snap.world.artists.get(t.artistKey)) : 'unknown');
-  const showMode = $derived(!!suggested || lang !== 'other' || !!mode);
+  const hasMoment = $derived(!!(enjoyment || resists.length || felt.length || sounds || pulls.length || mode || note.trim()));
+  const canSave = $derived(hasMoment || (!editing && !!admire));
+  const pull = $derived(pulls.find((id) => id !== 'unsure'));
+  const reactions = [['yes', 'Yes'], ['mixed', 'Mixed'], ['no', 'No']] as const;
 
   const toggle = (list: string[], w: string) => (list.includes(w) ? list.filter((x) => x !== w) : [...list, w]);
   function togglePull(id: string) {
@@ -62,24 +68,42 @@
   }
 
   async function save() {
-    if (!t || saving) return;
+    if (!t || saving || !canSave) return;
+    const original = editing ? t.moments.find((m) => m.id === editing) : undefined;
+    if (editing && !original) {
+      toast('This moment is no longer available. Start a new one.', 'error');
+      return;
+    }
+    const track = refOf(t);
     saving = true;
     try {
+      if (!hasMoment && admire) {
+        await record<AdmireEvent>({ type: 'admire', track, value: admire });
+        toast('Saved your view of this track');
+        leave();
+        return;
+      }
       const moment = editing ?? newId();
-      await record<MomentEvent>({
-        type: 'moment',
-        moment,
-        track: refOf(t),
-        trigger: editing ? (t.moments.find((x) => x.id === editing)?.trigger ?? trigger) : trigger,
-        // Plain copies: IndexedDB can't store Svelte's reactive proxies.
-        felt: $state.snapshot(felt),
-        sounds,
-        pulls: $state.snapshot(pulls),
-        dastgah: mode,
-        note: note.trim() || undefined,
+      await db.transaction('rw', db.events, async () => {
+        await record<MomentEvent>({
+          type: 'moment',
+          moment,
+          track,
+          trigger: original?.trigger ?? trigger,
+          enjoyment,
+          resists: $state.snapshot(resists),
+          // Plain copies: IndexedDB can't store Svelte's reactive proxies.
+          felt: $state.snapshot(felt),
+          sounds,
+          pulls: $state.snapshot(pulls),
+          dastgah: mode,
+          note: note.trim() || undefined,
+        });
+        if (admire) await record<AdmireEvent>({ type: 'admire', track, value: admire });
       });
-      if (admire && t.admire !== admire) await record<AdmireEvent>({ type: 'admire', track: refOf(t), value: admire });
       savedId = moment;
+      document.getElementById('main')?.focus();
+      window.scrollTo(0, 0);
     } catch (err) {
       toast(`Not saved: ${errorText(err)}`, 'error');
     } finally {
@@ -90,7 +114,9 @@
   async function putAway() {
     if (!t) return;
     const keys = openKeys(snap.world, snap.signals, t.key);
-    for (const k of keys) await record<DismissEvent>({ type: 'dismiss', key: k });
+    await db.transaction('rw', db.events, async () => {
+      for (const k of keys) await record<DismissEvent>({ type: 'dismiss', key: k });
+    });
     toast('Put away');
     leave();
   }
@@ -118,12 +144,31 @@
 {:else if result}
   <section class="stack fade" aria-labelledby="saved">
     <h1 id="saved">Saved</h1>
-    <TrackLine track={t} href={trackHref(t.key)} />
+    <TrackLine track={t} href={trackHref(t.key)}><Listen track={t} /></TrackLine>
+    {#if enjoyment === 'yes' && (admire ?? t.admire) === 'no'}
+      <p>You enjoyed it without admiring it. Which part would you put on again?</p>
+    {:else if resists.length}
+      <p>You marked <strong>{resists.map(label).join(', ')}</strong> as a distraction. Would another recording change that?</p>
+    {:else if pull}
+      <p>On another listen, notice when <strong>{label(pull)}</strong> first catches your attention. What changes just before it?</p>
+    {:else if felt.length}
+      <p>You felt <strong>{felt.map(label).join(', ')}</strong>. Was there a particular moment when that started?</p>
+    {:else}
+      <p>What would you listen for next time?</p>
+    {/if}
     {#if result.before.length}
       <div class="card stack">
         <h2>Before, you said</h2>
         {#each result.before as m (m.id)}
-          <p><span class="muted small">{when(m.at)}:</span> {[...m.felt, ...m.pulls].map(label).join(', ') || '—'}{#if m.note}<span dir="auto"> · “{m.note}”</span>{/if}</p>
+          <div>
+            <p class="muted small">{when(m.at)}</p>
+            {#if m.enjoyment}<p>Enjoyed it · {m.enjoyment}</p>{/if}
+            {#if m.resists.length}<p>Put off by {m.resists.map(label).join(', ')}</p>{/if}
+            {#if m.sounds}<p>Sounded {SOUNDS.find((s) => s.id === m.sounds)?.en ?? m.sounds}</p>{/if}
+            {#if m.felt.length || m.pulls.length}<p>{[...m.felt, ...m.pulls].map(label).join(', ')}</p>{/if}
+            {#if m.dastgah}<p dir="auto">{m.dastgah}</p>{/if}
+            {#if m.note}<p dir="auto">“{m.note}”</p>{/if}
+          </div>
         {/each}
       </div>
     {/if}
@@ -136,8 +181,6 @@
           {/each}
         </ul>
       </div>
-    {:else if !result.before.length}
-      <p class="muted">The first time you've put this into words. Later moments will be compared with it.</p>
     {/if}
     <div class="row"><button class="primary" onclick={leave}>Done</button></div>
   </section>
@@ -145,9 +188,29 @@
   <article class="stack">
     <h1 class="sr-only">Describe this moment</h1>
     <TrackLine track={t} href={trackHref(t.key)}>
-      <PreviewButton src={t.preview} title={t.title} />
+      <Listen track={t} />
     </TrackLine>
-    <Story track={t} />
+    <p class="small muted">One answer is enough. Choose whatever fits this listen.</p>
+    <fieldset>
+      <legend>Did I enjoy it?</legend>
+      <div class="chips">
+        {#each reactions as [value, name]}
+          <button class="chip" class:on={enjoyment === value} aria-pressed={enjoyment === value}
+            onclick={() => (enjoyment = enjoyment === value ? undefined : value)}>{name}</button>
+        {/each}
+      </div>
+    </fieldset>
+
+    {#if enjoyment === 'mixed' || enjoyment === 'no' || resists.length}
+      <fieldset>
+        <legend>What put me off?</legend>
+        <div class="chips">
+          {#each PULLS.filter((p) => p.id !== 'memory' && p.id !== 'unsure') as p (p.id)}
+            <button class="chip" class:on={resists.includes(p.id)} aria-pressed={resists.includes(p.id)} onclick={() => (resists = toggle(resists, p.id))}>{p.en}</button>
+          {/each}
+        </div>
+      </fieldset>
+    {/if}
 
     <fieldset>
       <legend>I felt</legend>
@@ -189,11 +252,12 @@
       {/each}
     </fieldset>
 
-    {#if showMode}
+    <details open={!!suggested || !!mode}>
+      <summary>Persian mode</summary>
       <fieldset>
         <legend>Dastgāh / āvāz</legend>
         {#if suggested && mode !== suggested.id}
-          <p class="small muted">The title names {suggested.en} ({suggested.fa}). <button class="chip" onclick={() => (mode = suggested.id)}>Use it</button></p>
+          <p class="small muted">The title or album mentions {suggested.en} ({suggested.fa}). <button class="chip" onclick={() => (mode = suggested.id)}>Use it</button></p>
         {/if}
         <select bind:value={mode} aria-label="Dastgāh or āvāz">
           <option value={undefined}>Not sure / not Persian</option>
@@ -202,26 +266,24 @@
           {/each}
         </select>
       </fieldset>
-    {/if}
+    </details>
 
     <div>
       <label for="note">In your own words</label>
       <input id="note" type="text" bind:value={note} dir="auto" maxlength="500" placeholder="One line, if you like" />
     </div>
 
-    {#if !t.admire}
-      <fieldset>
-        <legend>Do you admire it as music?</legend>
-        <div class="chips">
-          <button class="chip" class:on={admire === 'yes'} aria-pressed={admire === 'yes'} onclick={() => (admire = admire === 'yes' ? undefined : 'yes')}>yes</button>
-          <button class="chip" class:on={admire === 'no'} aria-pressed={admire === 'no'} onclick={() => (admire = admire === 'no' ? undefined : 'no')}>not really</button>
-        </div>
-        <p class="small muted">Asked once per track. Liking something and admiring it can differ; neither is better.</p>
-      </fieldset>
-    {/if}
+    <fieldset>
+      <legend>Do you admire it as music?</legend>
+      <div class="chips">
+        <button class="chip" class:on={admire === 'yes'} aria-pressed={admire === 'yes'} onclick={() => (admire = admire === 'yes' ? undefined : 'yes')}>yes</button>
+        <button class="chip" class:on={admire === 'no'} aria-pressed={admire === 'no'} onclick={() => (admire = admire === 'no' ? undefined : 'no')}>not really</button>
+      </div>
+      <p class="small muted">Optional. Answering sets your view of this track.</p>
+    </fieldset>
 
     <div class="row actions">
-      <button class="primary" onclick={save} disabled={saving}>Save</button>
+      <button class="primary" onclick={save} disabled={saving || !canSave}>Save</button>
       {#if editing}
         <button class="ghost danger" onclick={remove}>Remove this moment</button>
       {:else if trigger !== 'seed' && trigger !== 'chosen'}
@@ -229,7 +291,7 @@
       {/if}
       <button class="ghost" onclick={leave}>Cancel</button>
     </div>
-    <p class="small muted">Every row is optional. {mode ? `Mode: ${modeById(mode)?.en}.` : ''}</p>
+
   </article>
 {/if}
 
@@ -240,6 +302,11 @@
   .chips.finer { margin-top: 0.5rem; padding-left: 0.75rem; border-left: 2px solid var(--line); }
   .fa { margin-inline-start: 0.35rem; opacity: 0.75; }
   .plain { list-style: none; margin: 0; padding: 0; }
-  .actions { margin-top: 1rem; }
+  .actions {
+    position: sticky; bottom: calc(var(--bottom) + var(--player-h)); background: var(--bg);
+    border-top: 1px solid var(--line); padding: 0.5rem 0; z-index: 1;
+  }
+  .actions .primary { flex: 1; }
+  @media (max-height: 560px) { .actions { position: static; } }
   select { max-width: 100%; }
 </style>

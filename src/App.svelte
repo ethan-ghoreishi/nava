@@ -2,8 +2,10 @@
   import { onMount } from 'svelte';
   import Dexie from 'dexie';
   import { route, section } from './lib/router.svelte';
-  import { clock, toast, errorText, ui } from './lib/ui.svelte';
+  import { toast, errorText, ui } from './lib/ui.svelte';
+  import { store } from './lib/store.svelte';
   import { syncNow } from './lib/actions';
+  import Player from './components/Player.svelte';
   import Toast from './components/Toast.svelte';
   import Now from './routes/Now.svelte';
   import Library from './routes/Library.svelte';
@@ -13,6 +15,10 @@
   import Seed from './routes/Seed.svelte';
   import Lab from './routes/Lab.svelte';
   import Explore from './routes/Explore.svelte';
+
+  function decode(value: string) {
+    try { return decodeURIComponent(value); } catch { return ''; }
+  }
 
   const tabs = [
     { href: '#/', path: '/', label: 'Now', icon: 'M4 12c2-5 4-5 6 0s4 5 6 0 4-5 4-5' },
@@ -28,20 +34,28 @@
     document.title = names[route.path] ? `${names[route.path]} · Nava` : 'Nava';
   });
 
+  const pending = $derived(store.snap.receiver ? store.snap.pending : 0);
+  $effect(() => {
+    if (!pending) return;
+    const timer = setTimeout(() => syncNow(), 300);
+    return () => clearTimeout(timer);
+  });
+
   onMount(() => {
     navigator.storage?.persist?.().catch(() => {});
     syncNow();
     const onVisible = () => {
       if (document.visibilityState !== 'visible') return;
-      clock.now = Date.now();
+      store.tick();
       syncNow();
     };
     // While open, pick up what Web Scrobbler sends (now playing, new plays) without a reload.
     const tick = setInterval(() => {
-      clock.now = Date.now();
+      store.tick();
       if (document.visibilityState === 'visible') syncNow();
     }, 60_000);
     document.addEventListener('visibilitychange', onVisible);
+    addEventListener('online', onVisible);
     // A storage failure not caught where it happened is a save that did not happen: never silent.
     const onFail = (e: PromiseRejectionEvent) => {
       if (e.reason instanceof Dexie.DexieError) toast(`Not saved: ${errorText(e.reason)}`, 'error');
@@ -51,6 +65,7 @@
       removeEventListener('unhandledrejection', onFail);
       clearInterval(tick);
       document.removeEventListener('visibilitychange', onVisible);
+      removeEventListener('online', onVisible);
     };
   });
 </script>
@@ -80,7 +95,7 @@
 <main id="main" tabindex="-1">
   {#if ui.storageError}
     <div class="card" role="alert">
-      <p><strong>Nava can't read its data just now.</strong> {ui.storageError} Nothing has been lost: reloading usually fixes it.</p>
+      <p><strong>Nava can't read its data just now.</strong> {ui.storageError} Reload before making more changes.</p>
       <button class="primary" onclick={() => location.reload()}>Reload</button>
     </div>
   {/if}
@@ -98,11 +113,11 @@
     <Seed />
   {:else if route.path.startsWith('/describe/')}
     {#key `${route.path}?${route.params}`}
-      <Describe id={decodeURIComponent(route.path.slice(10))} params={route.params} />
+      <Describe id={decode(route.path.slice(10))} params={route.params} />
     {/key}
   {:else if route.path.startsWith('/t/')}
     {#key route.path}
-      <Track id={decodeURIComponent(route.path.slice(3))} />
+      <Track id={decode(route.path.slice(3))} />
     {/key}
   {:else}
     <div class="empty">That page doesn't exist. <a href="#/">Go to Now</a></div>
@@ -118,6 +133,7 @@
   {/each}
 </nav>
 
+<Player />
 <Toast />
 
 <style>
@@ -140,12 +156,12 @@
   .gear[aria-current] { color: var(--accent); background: var(--surface-2); }
   main {
     position: relative; max-width: 860px; margin: 0 auto; outline: none;
-    padding: 1.25rem calc(1rem + env(safe-area-inset-right)) 3rem calc(1rem + env(safe-area-inset-left));
+    padding: 1.25rem calc(1rem + env(safe-area-inset-right)) calc(var(--player-h) + 3rem) calc(1rem + env(safe-area-inset-left));
   }
   .bottom { display: none; }
   @media (max-width: 720px) {
     .top { display: none; }
-    main { padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 2rem); }
+    main { padding-bottom: calc(var(--bottom) + var(--player-h) + 2rem); }
     .bottom {
       position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
       display: grid; grid-template-columns: repeat(var(--tabs), 1fr);

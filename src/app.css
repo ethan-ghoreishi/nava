@@ -17,6 +17,14 @@
   --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
   --sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --nav-h: 64px;
+  --bottom: 0px;
+  --player-h: 0px;
+  scroll-padding: 5rem 0 calc(var(--bottom) + var(--player-h) + 5rem);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 720px) {
+  :root { --bottom: calc(var(--nav-h) + env(safe-area-inset-bottom)); }
 }
 
 @media (prefers-color-scheme: light) {
@@ -101,15 +109,9 @@ button.danger { color: var(--danger); }
 button.icon, .btn.icon { width: 40px; padding: 0; }
 /* Holds a name you chose (a site, a title): it may be long, so it wraps rather than pushing the page wider. */
 button.wrap, .btn.wrap { white-space: normal; text-align: center; overflow-wrap: anywhere; max-width: 100%; }
-/* Fingers need more room than a mouse. */
-@media (pointer: coarse) {
-  button, .btn { min-height: 44px; }
-  button.small, .btn.small, button.chip, a.chip { min-height: 40px; }
-}
-
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-input[type='text'], input[type='url'], input[type='search'], input[type='date'], select, textarea {
+input[type='text'], input[type='password'], input[type='url'], input[type='search'], input[type='date'], select, textarea {
   width: 100%;
   min-height: 42px;
   padding: 0.5rem 0.75rem;
@@ -164,18 +166,21 @@ label { display: block; font-size: 0.9rem; color: var(--muted); margin-bottom: 0
 button.chip, a.chip { min-height: 36px; font-size: 0.87rem; text-decoration: none; }
 button.chip { padding: 0.15rem 0.8rem; }
 
-.chip.stream { border-color: var(--ok); color: var(--ok); white-space: normal; }
-.chip.broadcast { border-color: var(--accent); color: var(--accent); white-space: normal; }
-
-.grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-  gap: 1rem;
-}
-@media (max-width: 480px) {
-  .grid { grid-template-columns: repeat(3, 1fr); gap: 0.6rem; }
+@media (pointer: coarse), (max-width: 720px) {
+  button, .btn, button.small, .btn.small, button.chip, a.chip, summary, input, select,
+  .row > a:not(.btn, .chip), a.small, .stack > a.small, a.brand { min-height: 44px; }
+  button.icon, .btn.icon { min-width: 44px; }
+  input[type], select { min-height: 44px; }
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .fade { animation: fade 0.2s ease-out; }
+  @keyframes fade { from { opacity: 0; transform: translateY(4px); } }
+}
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
 .section { margin: 1.75rem 0; }
 .section > h2 { margin-bottom: 0.75rem; }
 
@@ -185,34 +190,4 @@ button.chip { padding: 0.15rem 0.8rem; }
   padding: 1.25rem;
   color: var(--muted);
   text-align: center;
-}
-
-dialog {
-  width: min(640px, calc(100vw - 24px));
-  max-height: calc(100dvh - 24px);
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  background: var(--bg);
-  color: var(--text);
-  padding: 0;
-}
-dialog::backdrop { background: rgb(0 0 0 / 0.6); }
-.dialog-body { padding: 1.25rem; }
-
-.sr-only {
-  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
-  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
-}
-
-/* One row; on a phone ten are two rows of five, big enough for a thumb. */
-.scale { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 0.25rem; max-width: calc(var(--n) * 3rem); }
-@media (max-width: 420px) { .scale:not(.words) { grid-template-columns: repeat(min(var(--n), 5), minmax(0, 1fr)); } }
-.scale.words { display: flex; flex-wrap: wrap; max-width: none; }
-.scale button { min-width: 0; padding: 0; border-radius: 10px; }
-.scale.words button { padding: 0 0.8rem; border-radius: 999px; }
-.scale button.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
-
-@media (prefers-reduced-motion: no-preference) {
-  .fade { animation: fade 0.2s ease-out; }
-  @keyframes fade { from { opacity: 0; transform: translateY(4px); } }
 }

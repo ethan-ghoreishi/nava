@@ -12,10 +12,10 @@
   {#if first}
     First captured {dateText(first.at)}. {plural(track.plays.length, 'play')} in {plural(sig?.months ?? 0, 'month')}.
     {#if sig?.outcome?.kind === 'lasting'}Lasting: you've come back to it across the months.{/if}
-    {#if sig?.outcome?.kind === 'crush'}A crush: a burst of plays that didn't last.{/if}
-    {#if sig?.faded}Not played for half a year.{/if}
+    {#if sig?.outcome?.kind === 'crush'}A repeat recorded in fewer than three months so far.{/if}
+    {#if sig?.faded}No play recorded for half a year.{/if}
   {:else}
-    Not played since Nava started listening.
+    No play recorded yet.
   {/if}
   {#if track.seed}One of the songs that made you.{/if}
   {#if track.fromExplore}Found through Explore.{/if}

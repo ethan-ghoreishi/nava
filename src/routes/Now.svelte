@@ -2,24 +2,26 @@
   import { store } from '../lib/store.svelte';
   import { record } from '../lib/db';
   import { go, trackHref } from '../lib/router.svelte';
+  import { syncNow } from '../lib/actions';
   import { toast } from '../lib/ui.svelte';
   import { ago, when } from '../lib/format';
   import TrackLine from '../components/TrackLine.svelte';
+  import Listen from '../components/Listen.svelte';
   import LinkAdder from '../components/LinkAdder.svelte';
   import { refOf } from '../domain/world';
   import type { LoveEvent, PlayEvent, TrackRef } from '../domain/types';
 
   const snap = $derived(store.snap);
   const recent = $derived(snap.world.plays.slice(-12).reverse());
-  const nowKey = $derived(snap.now ? snap.world.keyOf(snap.now.track) : undefined);
-  const lovedNow = $derived(!!snap.now && !!nowKey && (snap.world.tracks.get(nowKey)?.loves.some((l) => l.at >= snap.now!.started) ?? false));
+  const nowKey = $derived(store.now ? snap.world.keyOf(store.now.track) : undefined);
+  const lovedNow = $derived(!!store.now && !!nowKey && (snap.world.tracks.get(nowKey)?.loves.some((l) => l.at >= store.now!.started) ?? false));
 
   const describeHref = (key: string, from: string) => `#/describe/${encodeURIComponent(key)}?from=${from}`;
-  const started = $derived([...snap.world.tracks.values()].some((t) => t.seed || t.moments.length));
+  const started = $derived([...snap.world.tracks.values()].some((t) => t.seed || t.moments.length || t.plays.length || t.loves.length));
 
   async function love() {
-    if (!snap.now) return;
-    await record<LoveEvent>({ type: 'love', track: snap.now.track });
+    if (!store.now) return;
+    await record<LoveEvent>({ type: 'love', track: store.now.track });
     toast('Marked. Describe it whenever you like.');
   }
 
@@ -32,31 +34,39 @@
 
 <h1 class="sr-only">Now</h1>
 
-{#if snap.ready && !snap.receiver}
-  <div class="card stack">
-    <h2>Set up capture</h2>
-    <p>Nava learns from what you actually play. Connect it to the receiver on your NAS, then add the webhook to Web Scrobbler.</p>
-    <a class="btn primary" href="#/settings">Open Settings</a>
+{#if snap.ready && !started && !store.now}
+  <section class="card stack seed">
+    <h2>What’s on your mind?</h2>
+    <p>Start with one song. Hear it again, then keep a word about what caught you.</p>
+    <a class="btn primary" href="#/seed">Find a song</a>
+  </section>
+{/if}
+
+{#if snap.syncError || snap.refused || snap.skipped || snap.world.unreadable}
+  <div class="card stack" role="status">
+    {#if snap.syncError}<p>Sync paused. {snap.syncError}</p>{/if}
+    {#if snap.refused}<p>Some changes are only on this device.</p>{/if}
+    {#if snap.skipped || snap.world.unreadable}<p>Some records could not be read.</p>{/if}
+    <div class="row"><a href="#/settings">Capture health</a><button onclick={() => syncNow(true)}>Retry</button></div>
   </div>
 {/if}
 
-{#if snap.ready && !started}
-  <div class="card stack seed">
-    <h2>Start with the songs that made you</h2>
-    <p>About ten minutes: find the music that shaped you, hear a preview, and say what it does to you. Nava builds on it from day one.</p>
-    <a class="btn primary" href="#/seed">Begin</a>
-  </div>
-{/if}
-
-{#if snap.now}
+{#if store.now}
   <section class="card now" aria-labelledby="playing">
-    <h2 id="playing" class="small muted label">{snap.now.state === 'playing' ? 'Playing now' : 'Paused'} · {snap.now.source}</h2>
-    <TrackLine track={snap.now.track} href={nowKey ? trackHref(nowKey) : undefined}>
+    <h2 id="playing" class="small muted label">{store.now.state === 'playing' ? 'Playing now' : 'Paused'} · {store.now.source}</h2>
+    <TrackLine track={store.now.track} href={nowKey && snap.world.tracks.has(nowKey) ? trackHref(nowKey) : undefined}>
       <button class="love" class:on={lovedNow} onclick={love} disabled={lovedNow} aria-label={lovedNow ? 'Marked as moving' : 'This moved me'}>♥</button>
     </TrackLine>
   </section>
 {/if}
 
+<details class="section" open={!started && !store.now}>
+  <summary>Listen from a link</summary>
+  <p class="small muted">Open a provider’s player here. Only add a play if you heard it outside capture.</p>
+  <LinkAdder action="Add as played" onadd={addPlayed} />
+</details>
+
+{#if started || snap.receiver}
 <section class="section" aria-labelledby="moments">
   <h2 id="moments">Moments</h2>
   {#if snap.inbox.length}
@@ -73,17 +83,25 @@
   {/if}
 </section>
 
-<details class="section">
-  <summary>Heard something elsewhere? Add a link</summary>
-  <div class="pad"><LinkAdder action="Add as played" onadd={addPlayed} /></div>
-</details>
+{/if}
+
+{#if snap.ready && !snap.receiver}
+  <div class="section stack">
+    <h2>Set up capture</h2>
+    <p class="muted">For automatic history, connect your NAS and Web Scrobbler. Until then, anything you save stays in this browser.</p>
+    <a class="btn" href="#/settings">Open Settings</a>
+  </div>
+{:else if snap.receiver && !snap.wsCount && !store.now}
+  <p class="small muted">No scrobbles yet. <a href="#/settings">Check the webhook</a> after playing a track in Safari.</p>
+{/if}
 
 {#if recent.length}
   <section class="section" aria-labelledby="recent">
     <h2 id="recent">Recently played</h2>
     <ul class="list">
       {#each recent as p (p.id)}
-        <li><TrackLine track={p} href={trackHref(snap.world.keyOf(p))} sub={`${ago(p.at)} · ${p.source}`} /></li>
+        {@const t = snap.world.tracks.get(snap.world.keyOf(p)) ?? p}
+        <li><TrackLine track={p} href={trackHref(snap.world.keyOf(p))} sub={`${ago(p.at)} · ${p.source}`}>{#if t}<Listen track={t} />{/if}</TrackLine></li>
       {/each}
     </ul>
   </section>
@@ -96,6 +114,6 @@
   .list { list-style: none; margin: 0; padding: 0; }
   .list li + li { border-top: 1px solid var(--line); }
   .list li { padding: 0.35rem 0; }
-  .pad { padding-top: 0.75rem; }
+  summary { font-weight: 600; }
   .seed { margin-bottom: 1rem; border-color: var(--accent); }
 </style>

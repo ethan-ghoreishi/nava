@@ -18,6 +18,8 @@ export const FELT: Word[] = [
   { id: 'powerful', en: 'powerful', fa: 'شور' },
   { id: 'restless', en: 'restless', fa: 'بی‌قراری' },
   { id: 'sad', en: 'sad', fa: 'اندوه' },
+  { id: 'bored', en: 'bored', fa: 'بی‌حوصله' },
+  { id: 'irritated', en: 'irritated', fa: 'کلافه' },
   { id: 'awe', en: 'awe', fa: 'شگفتی' },
 ];
 
@@ -59,11 +61,15 @@ export const PULLS: Pull[] = [
   { id: 'unsure', en: 'not sure' },
 ];
 
-const all = [...FELT, ...SOUNDS.map((s) => ({ ...s, id: `sounds:${s.id}` })), ...PULLS, ...PULLS.flatMap((p) => p.finer ?? [])];
+const all = [...FELT, ...SOUNDS.map((s) => ({ en: 'sounds ' + s.en, id: 'sounds:' + s.id })), ...PULLS, ...PULLS.flatMap((p) => p.finer ?? [])];
 const byId = new Map(all.map((w) => [w.id, w]));
 
 /** A chip's label, or its id if it's unknown (from a newer version). */
-export const label = (id: string) => byId.get(id)?.en ?? id;
+export function label(id: string): string {
+  if (id.startsWith('resist:')) return 'put off by ' + (byId.get(id.slice(7))?.en ?? id.slice(7));
+  if (id.startsWith('enjoy:')) return 'enjoyment · ' + id.slice(6);
+  return byId.get(id)?.en ?? id;
+}
 export const word = (id: string) => byId.get(id);
 
 /** The two questions Nava keeps open. Each answer is supported by particular words on your cards. */
@@ -78,7 +84,7 @@ export interface Question {
 export const QUESTIONS: Question[] = [
   {
     id: 'persian-pull',
-    ask: 'Why the Persian pull?',
+    ask: 'What catches you in Persian music?',
     about: 'persian',
     answers: [
       { id: 'memory', label: 'memory', words: ['memory', 'nostalgic'] },

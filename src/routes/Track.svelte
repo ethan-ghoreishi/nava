@@ -4,16 +4,15 @@
   import { trackHref } from '../lib/router.svelte';
   import { toast, undoable } from '../lib/ui.svelte';
   import { when } from '../lib/format';
-  import { appleMusic, ganjoor, soundcloud, youtube } from '../lib/links';
-  import { isSoundCloud, lookupLink } from '../lib/catalogue';
+  import { appleMusic, ganjoor, soundcloud, youtube, spotify, sourceLink } from '../lib/links';
   import { label } from '../domain/vocab';
   import { modeById } from '../domain/dastgah';
   import { fold, hasArabicScript, trackKey } from '../domain/text';
   import { language, refOf, type Track } from '../domain/world';
-  import type { AdmireEvent, ArtistEvent, MergeEvent } from '../domain/types';
+  import type { LinkEvent, AdmireEvent, ArtistEvent, MergeEvent } from '../domain/types';
   import TrackLine from '../components/TrackLine.svelte';
   import Story from '../components/Story.svelte';
-  import PreviewButton from '../components/PreviewButton.svelte';
+  import Listen from '../components/Listen.svelte';
 
   let { id }: { id: string } = $props();
   const snap = $derived(store.snap);
@@ -23,16 +22,20 @@
   const lang = $derived(language(artist));
   const persianish = $derived(!!t && (lang === 'persian' || hasArabicScript(t.title)));
 
-  // Stations: a SoundCloud station needs the track's id (oEmbed); a YouTube Mix needs the video id.
-  let scStation = $state<string | undefined>();
-  $effect(() => {
-    scStation = undefined;
-    const url = t?.url;
-    if (url && isSoundCloud(url)) {
-      lookupLink(url).then((r) => (scStation = r.soundcloudId ? `https://soundcloud.com/discover/sets/track-stations:${r.soundcloudId}` : undefined), () => {});
+  let link = $state('');
+  let linkError = $state('');
+  const source = $derived(sourceLink(t?.linked ?? t?.url));
+  async function attach(url: string | null) {
+    if (!t) return;
+    const clean = sourceLink(url?.trim());
+    if (url !== null && !clean) {
+      linkError = 'Use the full public address of a SoundCloud track, YouTube video or Spotify track.';
+      return;
     }
-  });
-  const ytId = $derived(t?.url?.match(/[?&]v=([\w-]{11})|youtu\.be\/([\w-]{11})/)?.slice(1).find(Boolean));
+    await record<LinkEvent>({ type: 'link', track: refOf(t), url: clean?.link ?? null });
+    link = linkError = '';
+    toast(clean ? 'Player linked' : 'Link removed');
+  }
 
   async function setLanguage(persian: boolean | null) {
     if (!t) return;
@@ -78,25 +81,34 @@
         <h1 dir="auto">{t.title}</h1>
         <p class="muted" dir="auto">{t.artist}{t.album ? ` · ${t.album}` : ''}</p>
       </div>
-      <PreviewButton src={t.preview} title={t.title} />
     </header>
 
     <Story track={t} />
 
     <div class="row">
+      <Listen track={t} />
       <a class="btn primary" href={`#/describe/${encodeURIComponent(t.key)}?from=chosen`}>Describe a moment</a>
     </div>
 
     <section aria-labelledby="listen">
-      <h2 id="listen" class="sr-only">Listen</h2>
+      <h2 id="listen">Find a recording</h2>
       <div class="row">
+        <a class="btn small" href={spotify(t)} target="_blank" rel="noreferrer">Spotify</a>
         <a class="btn small" href={soundcloud(t)} target="_blank" rel="noreferrer">SoundCloud</a>
         <a class="btn small" href={youtube(t)} target="_blank" rel="noreferrer">YouTube</a>
         <a class="btn small" href={appleMusic(t)} target="_blank" rel="noreferrer">Apple Music</a>
-        {#if scStation}<a class="btn small" href={scStation} target="_blank" rel="noreferrer">SoundCloud station</a>{/if}
-        {#if ytId}<a class="btn small" href={`https://www.youtube.com/watch?v=${ytId}&list=RD${ytId}`} target="_blank" rel="noreferrer">YouTube Mix</a>{/if}
         {#if persianish}<a class="btn small" href={ganjoor(t)} target="_blank" rel="noreferrer">Find the poem</a>{/if}
       </div>
+      <details open={!source && !t.appleId}>
+        <summary>{t.linked ? 'Change player link' : 'Link a player'}</summary>
+        <p class="small muted">Paste the exact recording to play it here. Only the provider can decide how much will play. Opening a player never adds a play.</p>
+        <form class="row" onsubmit={(e) => { e.preventDefault(); attach(link); }}>
+          <input type="url" bind:value={link} aria-label="Recording link" placeholder="SoundCloud, YouTube or Spotify" required />
+          <button>Link recording</button>
+          {#if t.linked}<button type="button" class="ghost" onclick={() => attach(null)}>Remove link</button>{/if}
+        </form>
+        {#if linkError}<p role="alert">{linkError}</p>{/if}
+      </details>
     </section>
 
     {#if t.moments.length}
@@ -109,8 +121,10 @@
                 <span class="muted small">{when(m.at)}</span>
                 <a class="small" href={`#/describe/${encodeURIComponent(t.key)}?m=${encodeURIComponent(m.id)}`}>Edit</a>
               </div>
+              {#if m.enjoyment}<p>Enjoyed it · {m.enjoyment === 'mixed' ? 'mixed feelings' : m.enjoyment}</p>{/if}
+              {#if m.resists.length}<p>Put off by {m.resists.map(label).join(', ')}</p>{/if}
               {#if m.felt.length}<p>Felt {m.felt.map(label).join(', ')}</p>{/if}
-              {#if m.sounds}<p>Sounds {label(`sounds:${m.sounds}`)}</p>{/if}
+              {#if m.sounds}<p>{label(`sounds:${m.sounds}`)}</p>{/if}
               {#if m.pulls.length}<p>Pulled by {m.pulls.map(label).join(', ')}</p>{/if}
               {#if m.dastgah}<p>In {modeById(m.dastgah)?.en ?? m.dastgah}</p>{/if}
               {#if m.note}<p dir="auto">“{m.note}”</p>{/if}
@@ -123,7 +137,7 @@
     <section class="section stack" aria-labelledby="about">
       <h2 id="about">About it</h2>
       <div>
-        <p class="small">Is <span dir="auto">{t.artist}</span> Persian? {#if lang === 'persian' && artist?.persian == null}<span class="muted">(suggested by the script)</span>{/if}</p>
+        <p class="small">Is <span dir="auto">{t.artist}</span> Persian?</p>
         <div class="row">
           <button class="chip" class:on={artist?.persian === true} aria-pressed={artist?.persian === true} onclick={() => setLanguage(artist?.persian === true ? null : true)}>Persian</button>
           <button class="chip" class:on={artist?.persian === false} aria-pressed={artist?.persian === false} onclick={() => setLanguage(artist?.persian === false ? null : false)}>Other</button>

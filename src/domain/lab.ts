@@ -5,7 +5,7 @@
 //    direction shows again on new tracks described afterwards.
 
 import { ALPHA, fisher, signTest } from './stats';
-import { QUESTIONS, type Question } from './vocab';
+import { label, QUESTIONS, type Question } from './vocab';
 import type { Signals } from './signals';
 import { language, type Track, type World } from './world';
 
@@ -17,6 +17,7 @@ export interface Unit {
   words: Set<string>;
   /** When this track's evidence arrived: what "new since noticed" is measured against. */
   entry: number;
+  first?: number;
 }
 
 export interface StandOut {
@@ -49,6 +50,8 @@ function wordsOf(moments: Track['moments']): Set<string> {
   const out = new Set<string>();
   for (const m of moments) {
     for (const w of [...m.felt, ...m.pulls]) out.add(w);
+    for (const w of m.resists) out.add('resist:' + w);
+    if (m.enjoyment) out.add('enjoy:' + m.enjoyment);
     if (m.sounds) out.add(`sounds:${m.sounds}`);
     if (m.dastgah) out.add(`mode:${m.dastgah}`);
   }
@@ -78,6 +81,8 @@ export function compare(id: StandOut['comparison'], sides: Comparison['sides'], 
   if (all.a.of < MIN_PER_SIDE || all.b.of < MIN_PER_SIDE) return { id, sides, units, tested: 0, standOuts };
   for (const word of vocabulary) {
     tested++;
+    const now = counts(units, word);
+    if (!passes(now)) continue;
     // The first point, adding tracks in the order their evidence arrived, at which the test passed.
     let noticedAt: number | undefined;
     let noticedTowards: 'a' | 'b' | undefined;
@@ -94,12 +99,10 @@ export function compare(id: StandOut['comparison'], sides: Comparison['sides'], 
       }
     }
     if (noticedAt === undefined || !noticedTowards) continue;
-    const now = counts(units, word);
-    const fresh = units.filter((u) => u.entry > noticedAt!);
+    if (lean(now) !== noticedTowards) continue;
+    const fresh = units.filter((u) => (u.first ?? u.entry) > noticedAt!);
     const f = counts(fresh, word);
     const heldUp = f.a.of >= MIN_PER_SIDE && f.b.of >= MIN_PER_SIDE && lean(f) === noticedTowards;
-    // Shown while it still passes on all the evidence, or once it has held up.
-    if (!heldUp && !(passes(now) && lean(now) === noticedTowards)) continue;
     standOuts.push({
       id: `${id}:${word}`,
       comparison: id,
@@ -120,7 +123,7 @@ export function compare(id: StandOut['comparison'], sides: Comparison['sides'], 
 const fisherOf = (s: StandOut) => fisher(s.a.with, s.a.of - s.a.with, s.b.with, s.b.of - s.b.with);
 
 /** Tracks you found yourself and described. */
-export const ownDescribed = (world: World) => [...world.tracks.values()].filter((t) => !t.fromExplore && t.moments.length > 0);
+export const ownDescribed = (world: World) => [...world.tracks.values()].filter((t) => t.fromExplore === undefined && t.moments.some((m) => m.note || m.enjoyment || m.resists.length || m.felt.length || m.pulls.length || m.sounds || m.dastgah));
 
 const firstDescribed = (t: Track) => Math.min(...t.moments.map((m) => m.first));
 
@@ -129,7 +132,7 @@ export function persianVsOther(world: World): Comparison {
   for (const t of ownDescribed(world)) {
     const lang = language(world.artists.get(t.artistKey));
     if (lang === 'unknown') continue;
-    units.push({ track: t, side: lang === 'persian' ? 'a' : 'b', words: wordsOf(t.moments), entry: firstDescribed(t) });
+    units.push({ track: t, side: lang === 'persian' ? 'a' : 'b', words: wordsOf(t.moments), first: firstDescribed(t), entry: Math.max(t.moments[0].at, world.artists.get(t.artistKey)?.taggedAt ?? 0) });
   }
   return compare('persian-other', { a: 'Persian', b: 'other' }, units);
 }
@@ -149,12 +152,10 @@ export function lastingVsCrush(world: World, signals: Map<string, Signals>): { c
   for (const t of ownDescribed(world)) {
     const s = signals.get(t.key);
     if (!s?.outcome || !s.repeats.length) continue;
-    const before = t.moments.filter((m) => m.first < s.outcome!.known);
-    if (!before.length) {
-      hindsight.push({ track: t, outcome: s.outcome.kind });
-      continue;
-    }
-    units.push({ track: t, side: s.outcome.kind === 'lasting' ? 'a' : 'b', words: wordsOf(before), entry: s.outcome.known });
+    const before = t.moments.filter((m) => m.at < s.outcome!.known);
+    if (before.length < t.moments.length) hindsight.push({ track: t, outcome: s.outcome.kind });
+    if (!before.length) continue;
+    units.push({ track: t, side: s.outcome.kind === 'lasting' ? 'a' : 'b', words: wordsOf(before), first: firstDescribed(t), entry: Math.max(s.outcome.known, s.repeats[0].at) });
   }
   return { comparison: compare('lasting-crush', { a: 'lasting', b: 'crush' }, units), hindsight };
 }
@@ -203,7 +204,7 @@ export function portrait(world: World): Portrait {
     persian,
     other,
     unknown,
-    explore: [...world.tracks.values()].filter((t) => t.fromExplore && t.moments.length).length,
+    explore: [...world.tracks.values()].filter((t) => t.fromExplore !== undefined && t.moments.length).length,
     rows: [...rows.values()].sort((a, b) => b.all - a.all || a.word.localeCompare(b.word)),
     from: times.length ? Math.min(...times) : undefined,
     to: times.length ? Math.max(...times) : undefined,
@@ -226,17 +227,19 @@ export function questions(world: World): QuestionState[] {
         ? language(world.artists.get(t.artistKey)) === 'persian'
         : t.moments.some((m) => m.sounds === 'sad' || m.sounds === 'bittersweet'),
     );
-    // Each item supports some answers: a track by its words, an experiment by its answer.
+    // The feeling and the sound need to come from the same listen.
     const items: Set<string>[] = tracks.map((t) => {
-      const w = wordsOf(t.moments);
+      const w = wordsOf(q.about === 'melancholy'
+        ? t.moments.filter((m) => m.sounds === 'sad' || m.sounds === 'bittersweet')
+        : t.moments);
       return new Set(q.answers.filter((a) => a.words.some((x) => w.has(x))).map((a) => a.id));
     });
-    const experiments = world.experiments.filter((e) => e.question === q.id && e.answer);
-    for (const e of experiments) items.push(new Set([e.answer!]));
+    const experiments = world.experiments.filter((e) => e.question === q.id && e.answer &&
+      ![e.a, e.b].some((r) => r && world.tracks.get(world.keyOf(r))?.fromExplore !== undefined));
     const answers = q.answers.map((a) => {
-      const words = items.slice(0, tracks.length).filter((s) => s.has(a.id)).length;
+      const words = items.filter((s) => s.has(a.id)).length;
       const exp = experiments.filter((e) => e.answer === a.id).length;
-      return { id: a.id, label: a.label, words, experiments: exp, total: words + exp };
+      return { id: a.id, label: a.label, words, experiments: exp, total: words };
     });
     const ranked = [...answers].sort((x, y) => y.total - x.total);
     let leaning: QuestionState['leaning'];
@@ -248,4 +251,32 @@ export function questions(world: World): QuestionState[] {
     }
     return { question: q, items: items.length, answers, leaning };
   });
+}
+
+/** A listening question anchored in named observations, even with just one song. */
+export function listenAgain(world: World, signals: Map<string, Signals>) {
+  const tracks = ownDescribed(world).sort((a, b) => b.moments[0].at - a.moments[0].at);
+  for (const t of tracks) {
+    const m = t.moments[0];
+    if (m.enjoyment === 'yes' && t.admire === 'no') {
+      return { tracks: [t], evidence: 'You enjoyed this one and marked “not really” for admiration.', ask: 'Which few seconds would you play again? What matters to you there?' };
+    }
+    for (const part of m.resists) {
+      if (part === 'unsure') continue;
+      const match = tracks.find((o) => o !== t && o.moments.some((x) => x.pulls.includes(part)));
+      if (match) return { tracks: [t, match], evidence: 'You marked ' + label(part) + ' as a distraction on the first track and a draw on the second.', ask: 'Play the two passages back to back. What changes for you?' };
+    }
+    if (m.sounds === 'sad' && m.felt.includes('comforted')) {
+      return { tracks: [t], evidence: 'You heard sadness and felt comfort on the same listen.', ask: 'When did the comfort arrive? Try listening to just the accompaniment.' };
+    }
+  }
+  const t = tracks.find((x) => signals.get(x.key)?.repeats.length) ?? tracks[0];
+  if (!t) return;
+  const m = t.moments[0];
+  const part = m.pulls.find((w) => w !== 'unsure');
+  const feeling = m.felt[0];
+  const evidence = part ? 'You picked out ' + label(part) + '.' : feeling ? 'You marked “' + label(feeling) + '” on this track.' : 'From your listening notes.';
+  const ask = signals.get(t.key)?.repeats.length ? 'Three plays in a week. Which moment were you waiting for on the next listen?'
+    : part ? 'Listen past it for a moment. What else is holding your attention?' : 'Try it at a different time of day. What feels different?';
+  return { tracks: [t], evidence, ask };
 }

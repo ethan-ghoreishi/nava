@@ -99,19 +99,21 @@ import yt from '../fixtures/oembed-youtube.json';
 import { parseApple, parseOembed } from '../../src/domain/parse';
 
 describe('Apple search and oEmbed', () => {
-  it('reads Apple songs with previews and bigger artwork', () => {
+  it('keeps Apple catalogue links without raw media', () => {
     const songs = parseApple(apple);
     expect(songs[0]).toMatchObject({ artist: 'Abdolvahab Shahidi', title: 'Dashti', appleId: 6793094487, released: '1991' });
-    expect(songs[0].preview).toMatch(/^https:\/\/audio-ssl\.itunes\.apple\.com\//);
-    expect(songs[0].art).toContain('/300x300bb.');
+    expect(songs[0].appleUrl).toContain('music.apple.com/gb/album/');
+    expect(songs[0]).not.toHaveProperty('preview');
+    expect(songs[0]).not.toHaveProperty('art');
     expect(parseApple({ results: [{ wrapperType: 'artist' }, { wrapperType: 'track', kind: 'song' }] })).toEqual([]);
     expect(parseApple('nonsense')).toEqual([]);
   });
 
-  it('guesses artist and title from oEmbed, and finds the SoundCloud track id', () => {
-    expect(parseOembed(sc, 'https://soundcloud.com/forss/flickermood')).toMatchObject({ artist: 'Forss', title: 'Flickermood', soundcloudId: 293 });
+  it('suggests editable oEmbed metadata and leaves a missing artist blank', () => {
+    expect(parseOembed(sc, 'https://soundcloud.com/forss/flickermood')).toMatchObject({ artist: 'Forss', title: 'Flickermood' });
     expect(parseOembed(yt, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ')).toMatchObject({ artist: 'Rick Astley', title: 'Never Gonna Give You Up (Official Video) (4K Remaster)' });
     expect(parseOembed({ title: 'Shajarian - Bidad', author_name: 'Music Channel - Topic' }, 'https://youtu.be/x')).toMatchObject({ artist: 'Shajarian', title: 'Bidad' });
+    expect(parseOembed({ title: 'Autor - Live' }, 'https://open.spotify.com/track/0Lr4kGOYn9l83EjuK6cZFQ')).toMatchObject({ artist: '', title: 'Autor - Live' });
     expect(parseOembed({}, 'x')).toBeUndefined();
   });
 });

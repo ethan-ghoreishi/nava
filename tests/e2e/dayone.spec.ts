@@ -6,7 +6,10 @@ import { fakeReceiver, scrobble, connect } from './receiver';
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 
 async function stubCatalogue(page: Page) {
-  await page.route(/itunes\.apple\.com\/search/, (r) => r.fulfill({ json: apple, headers: { 'access-control-allow-origin': '*' } }));
+  await page.route(/itunes\.apple\.com\/search/, (r) => {
+    expect(new URL(r.request().url()).searchParams.has('media')).toBe(false);
+    return r.fulfill({ json: apple, headers: { 'access-control-allow-origin': '*' } });
+  });
   await page.route(/soundcloud\.com\/oembed/, (r) => r.fulfill({ json: { ...sc, title: 'Shajarian - Bidad by someuser', author_name: 'someuser' }, headers: { 'access-control-allow-origin': '*' } }));
   await page.route(/mzstatic\.com|sndcdn\.com/, (r) => r.fulfill({ body: PNG, contentType: 'image/png' }));
   await page.route(/audio-ssl\.itunes\.apple\.com/, (r) => r.fulfill({ status: 404 }));
@@ -16,12 +19,12 @@ test('day one: songs that made you, described, then echoed', async ({ page }) =>
   await stubCatalogue(page);
   await fakeReceiver(page);
   await page.goto('');
-  await page.getByRole('link', { name: 'Begin' }).click();
+  await page.getByRole('link', { name: 'Find a song' }).click();
   await expect(page.getByRole('heading', { name: 'Songs that made you' })).toBeVisible();
 
   await page.getByRole('searchbox', { name: "Search Apple Music's catalogue" }).fill('dashti');
   await page.getByRole('button', { name: 'Search' }).click();
-  await expect(page.getByRole('button', { name: 'Play preview of Dashti' }).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Open Apple Music player for Dashti' }).first()).toBeVisible();
   await page.getByRole('button', { name: 'Add Dashti' }).first().click();
 
   // The card: nothing from the past before saving.
@@ -30,7 +33,7 @@ test('day one: songs that made you, described, then echoed', async ({ page }) =>
   await page.getByRole('button', { name: /^longing/ }).click();
   await page.getByRole('button', { name: /^the voice/ }).click();
   await page.getByRole('button', { name: 'tahrir تحریر' }).click();
-  await expect(page.getByText('The title names Dashti (دشتی).')).toBeVisible();
+  await expect(page.getByText('The title or album mentions Dashti (دشتی).')).toBeVisible();
   await page.getByRole('button', { name: 'Use it' }).click();
   await page.getByLabel('In your own words').fill('Like a voice from home');
   await page.getByRole('button', { name: 'Save' }).click();
@@ -56,11 +59,15 @@ test('a link heard elsewhere: checked, added as played, described', async ({ pag
   await stubCatalogue(page);
   await fakeReceiver(page);
   await page.goto('');
-  await page.getByText('Heard something elsewhere? Add a link').click();
-  await page.getByLabel('SoundCloud or YouTube link').fill('https://soundcloud.com/someuser/bidad');
+  await page.getByLabel('SoundCloud, YouTube or Spotify link').fill('https://soundcloud.com/someuser/bidad');
   await page.getByRole('button', { name: 'Look up' }).click();
   await expect(page.getByLabel('Artist')).toHaveValue('Shajarian');
   await expect(page.getByLabel('Title')).toHaveValue('Bidad');
+  await page.route(/w\.soundcloud\.com/, (r) => r.fulfill({ contentType: 'text/html', body: 'SoundCloud' }));
+  await page.getByRole('button', { name: 'Open SoundCloud player for Bidad' }).click();
+  await expect(page.frameLocator('iframe').getByText('SoundCloud')).toBeVisible();
+  await expect(page.getByLabel('Artist')).toHaveValue('Shajarian');
+  await page.getByRole('button', { name: 'Close player' }).click();
   await page.getByRole('button', { name: 'Add as played' }).click();
   await expect(page.getByText('I felt')).toBeVisible();
   await page.getByRole('button', { name: 'Cancel' }).click();

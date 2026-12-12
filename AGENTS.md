@@ -6,10 +6,11 @@ Svelte 5 + TypeScript + Vite + Dexie, a PWA on GitHub Pages at `/nava/`, one PHP
 
 ## Hard do-nots (only an owner decision, recorded in DECISIONS.md, changes one)
 
-- **No paid services, accounts, analytics or runtime AI.** External calls are limited to Apple's
-  iTunes Search (search, 30-second previews, artwork), SoundCloud and YouTube oEmbed, and the
-  owner's NAS receiver. No Last.fm or ListenBrainz dependency (Last.fm reads need Pro since
-  1 Dec 2026). "Reflect with an assistant" is a copy-ready prompt, never an API call.
+- **No required paid services, Nava accounts, analytics or runtime AI.** Allow only the owner's NAS,
+  Apple catalogue search and lookup, SoundCloud, YouTube and Spotify oEmbed, their approved artwork
+  hosts, and user-opened official players for those three providers and Apple Music. See DECISIONS.md.
+  Never inject provider HTML, autoplay, count an opened player as a play or play raw catalogue audio.
+  No Last.fm or ListenBrainz dependency. Reflection is a copy-ready prompt, never an API call.
 - **No gamification or guilt copy.** No streaks, points, badges, goals, quotas, expiry, caps or
   notifications. Never infer guilt; "admire it as music?" is a neutral judgement.
 - **Never overstate self-understanding.** No "you are…", "you love…". Say "in what you've described
@@ -39,13 +40,15 @@ Svelte 5 + TypeScript + Vite + Dexie, a PWA on GitHub Pages at `/nava/`, one PHP
 ## Insight honesty (r-honest-insights)
 
 - The unit is the **track**: its attributes are the union of its moments' words. One looped track
-  counts once.
+  counts once. A claim about co-occurring feelings and sound must use the same moment. Treat
+  unanswered questions as unknown. Only listener-confirmed artist and mode labels count.
 - **The Lab uses only tracks you found yourself.** Tracks first met through Explore (`fromExplore`)
-  are excluded from portrait, stand-outs and questions, and counted only in Explore's own figures.
+  are excluded from portrait, stand-outs, questions and the copyable prompt. Record first contact
+  on opening a suggestion or giving a verdict. Keep this separate from actual listening.
 - Counts are phrased "of the tracks you described" and every Lab screen states its coverage.
 - Stand-outs: Fisher's exact test, two-sided p < 0.05, ≥ 5 tracks per side. *Noticed* until the
   same direction shows on ≥ 5 new tracks per side added after it was noticed (*held up*). The Lab
-  says how many comparisons ran and that about 1 in 20 pass by chance.
+  shows the comparison count and warns about chance and repeated checks.
 - Lasting vs crush compares only tracks that had a repeat, using words given **before** the outcome
   was known; later words are listed as hindsight.
 - Questions show *leaning* only on an exact sign test (≥ 5 items, two-sided p < 0.05); otherwise counts.
@@ -60,4 +63,4 @@ Svelte 5 + TypeScript + Vite + Dexie, a PWA on GitHub Pages at `/nava/`, one PHP
 ## Checks
 
 `npm run check`, `npm test` (unit, including sync against the real receiver), `npm run test:php`,
-`npm run test:e2e` (Chromium + iPhone WebKit, every API stubbed). CI runs all of them before deploying.
+`npm run build`, `npm run test:e2e` (Chromium + mobile WebKit with provider stubs). CI runs all of them before deploying.

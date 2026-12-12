@@ -104,7 +104,7 @@ export function admiredVsReturned(world: World, signals: Map<string, Signals>): 
     const returned = signals.get(t.key)?.outcome?.kind === 'lasting';
     if (admired && returned) out.both.push(t);
     else if (admired) out.admiredOnly.push(t);
-    else if (returned) out.returnedOnly.push(t);
+    else if (returned && t.admire === 'no') out.returnedOnly.push(t);
   }
   return out;
 }

@@ -2,8 +2,9 @@
 // every device computes the same thing from the same data, whatever order it arrived in.
 
 import { parseWs } from './parse';
-import { artistKey, hasArabicScript, titleKey, urlKey } from './text';
-import type { NavaEvent, Play, TrackRef, Trigger, WsRecord } from './types';
+import { validEvent } from './validate';
+import { artwork, artistKey, hasArabicScript, titleKey, urlKey } from './text';
+import type { MomentEvent, NavaEvent, Play, TrackRef, Trigger, WsRecord } from './types';
 
 export interface Moment {
   id: string;
@@ -13,6 +14,8 @@ export interface Moment {
   first: number;
   track: string;
   trigger: Trigger;
+  enjoyment?: MomentEvent['enjoyment'];
+  resists: string[];
   felt: string[];
   sounds?: string;
   pulls: string[];
@@ -47,7 +50,8 @@ export interface Track extends TrackRef {
   admire?: 'yes' | 'no';
   verdicts: Verdict[];
   /** First met through an Explore suggestion: kept out of the Lab, counted in Explore. */
-  fromExplore?: Verdict;
+  fromExplore?: number;
+  linked?: string;
   /** Every name it has been seen under (merges, spellings), most used first. */
   names: TrackRef[];
 }
@@ -57,6 +61,7 @@ export interface Artist {
   name: string;
   /** Your answer; null/undefined: not said. */
   persian?: boolean | null;
+  taggedAt?: number;
   /** Written in Arabic script: a suggestion only. */
   scriptHint: boolean;
   tracks: number;
@@ -101,47 +106,13 @@ function lww<T extends { at: number; id: string }>(items: T[], key: (t: T) => st
   return out;
 }
 
-const validRef = (r: unknown): r is TrackRef =>
-  !!r && typeof r === 'object' && typeof (r as TrackRef).artist === 'string' && typeof (r as TrackRef).title === 'string' && !!(r as TrackRef).artist.trim() && !!(r as TrackRef).title.trim();
-
-const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, 40) : []);
-
 export function buildWorld(ws: WsRecord[], rawEvents: NavaEvent[]): World {
   const parsed = parseWs(ws);
   let unreadable = parsed.unreadable;
 
   // Events that don't carry what their type needs are counted and set aside.
-  const events: NavaEvent[] = [];
-  for (const e of rawEvents) {
-    const ok = (() => {
-      switch (e.type) {
-        case 'play':
-        case 'love':
-        case 'seed':
-        case 'verdict':
-        case 'admire':
-          return validRef(e.track);
-        case 'moment':
-          return validRef(e.track) && typeof e.moment === 'string';
-        case 'merge':
-          return validRef(e.from) && (e.into === null || validRef(e.into));
-        case 'artist-merge':
-          return typeof e.from === 'string' && (e.into === null || typeof e.into === 'string');
-        case 'artist':
-          return typeof e.artist === 'string';
-        case 'dismiss':
-          return typeof e.key === 'string';
-        case 'experiment':
-          return typeof e.experiment === 'string';
-        case 'notme':
-          return typeof e.finding === 'string';
-        default:
-          return false;
-      }
-    })();
-    if (ok) events.push(e);
-    else unreadable++;
-  }
+  const events = rawEvents.filter(validEvent).sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  unreadable += rawEvents.length - events.length;
   const of = <T extends NavaEvent['type']>(type: T) => events.filter((e): e is Extract<NavaEvent, { type: T }> => e.type === type);
 
   // Artists: merges first (newest per name wins), followed with a guard against cycles.
@@ -200,18 +171,22 @@ export function buildWorld(ws: WsRecord[], rawEvents: NavaEvent[]): World {
   const plays = [...parsed.plays, ...manualPlays].sort((a, b) => a.at - b.at);
   const refs: TrackRef[] = [...plays, ...parsed.loves.map((l) => l.track)];
   for (const e of events) {
-    if ('track' in e && validRef(e.track)) refs.push(e.track);
+    if ('track' in e && e.type !== 'discovery') refs.push(e.track);
     if (e.type === 'merge') refs.push(e.from, ...(e.into ? [e.into] : []));
   }
   for (const r of refs) touch(r);
-  for (const m of lww(of('merge'), (m) => nameKey(m.from)).values()) {
+  const merges = [...lww(of('merge'), (m) => nameKey(m.from)).values()];
+  for (const m of merges) {
     if (m.into) union(touch(m.from), touch(m.into));
   }
-  const keyOf = (ref: TrackRef) => find(nameKey(ref));
+  const keyOf = (ref: TrackRef) => {
+    const url = urlKey(ref.url);
+    return find(url && parent.has(url) ? url : nameKey(ref));
+  };
 
   // Build tracks: display details from the variant played most (merge targets first).
   const tracks = new Map<string, Track>();
-  const mergeTargets = new Set(of('merge').flatMap((m) => (m.into ? [nameKey(m.into)] : [])));
+  const mergeTargets = new Set(merges.flatMap((m) => (m.into ? [nameKey(m.into)] : [])));
   const variantCount = new Map<string, Map<string, { ref: TrackRef; n: number }>>();
   const get = (ref: TrackRef): Track => {
     const key = keyOf(ref);
@@ -223,17 +198,17 @@ export function buildWorld(ws: WsRecord[], rawEvents: NavaEvent[]): World {
     const nk = nameKey(ref);
     const variants = variantCount.get(key) ?? new Map();
     const v = variants.get(nk) ?? { ref, n: 0 };
-    v.n += mergeTargets.has(nk) ? 1000 : 1;
+    v.n++;
     variants.set(nk, v);
     variantCount.set(key, variants);
-    for (const f of ['album', 'url', 'art', 'appleId', 'preview', 'appleUrl'] as const) {
+    for (const f of ['album', 'url', 'art', 'appleId', 'appleUrl'] as const) {
       if (t[f] === undefined && ref[f] !== undefined) (t as unknown as Record<string, unknown>)[f] = ref[f];
     }
     return t;
   };
 
   for (const p of plays) get(p).plays.push(p);
-  for (const l of parsed.loves) {
+  for (const l of lww(parsed.loves, (l) => keyOf(l.track)).values()) {
     const t = get(l.track);
     if (l.loved) t.loves.push({ id: l.id, at: l.at, track: t.key, from: 'web-scrobbler' });
   }
@@ -254,11 +229,13 @@ export function buildWorld(ws: WsRecord[], rawEvents: NavaEvent[]): World {
       first: firstSaved.get(m.moment)!,
       track: t.key,
       trigger: m.trigger,
-      felt: strings(m.felt),
+      enjoyment: m.enjoyment,
+      resists: m.resists ?? [],
+      felt: m.felt,
       sounds: typeof m.sounds === 'string' ? m.sounds : undefined,
-      pulls: strings(m.pulls),
+      pulls: m.pulls,
       dastgah: typeof m.dastgah === 'string' ? m.dastgah : undefined,
-      note: typeof m.note === 'string' ? m.note.slice(0, 2000) : undefined,
+      note: m.note,
     });
   }
 
@@ -273,22 +250,34 @@ export function buildWorld(ws: WsRecord[], rawEvents: NavaEvent[]): World {
     t.verdicts.push({ id: v.id, at: v.at, track: t.key, thread: v.thread, keep: !!v.keep, because: v.because });
   }
 
+  for (const l of lww(of('link'), (e) => keyOf(e.track)).values()) {
+    if (l.url) get(l.track).linked = l.url;
+  }
+  const met = new Map<string, number>();
+  const own = new Map<string, number>();
+  for (const e of events) {
+    if (!('track' in e)) continue;
+    const k = keyOf(e.track);
+    const first = e.type === 'verdict' || e.type === 'discovery' ? met : own;
+    if (!first.has(k)) first.set(k, e.at);
+  }
   for (const t of tracks.values()) {
-    const ranked = [...(variantCount.get(t.key)?.values() ?? [])].sort((a, b) => b.n - a.n);
+    t.art = artwork(t.art);
+    const ranked = [...(variantCount.get(t.key)?.values() ?? [])].sort((a, b) =>
+      Number(mergeTargets.has(nameKey(b.ref))) - Number(mergeTargets.has(nameKey(a.ref))) || b.n - a.n);
     t.names = ranked.map((v) => v.ref);
     const best = ranked[0];
     if (best) {
       t.artist = best.ref.artist;
       t.title = best.ref.title;
+      t.artistKey = canonArtist(t.artist);
     }
     t.moments.sort((a, b) => b.at - a.at);
     t.loves.sort((a, b) => a.at - b.at);
     t.verdicts.sort((a, b) => a.at - b.at);
-    const firstVerdict = t.verdicts[0];
-    // Met through Explore: suggested before you ever played it, and not one of your seeds.
-    if (firstVerdict && !t.seed && !(t.plays[0] && t.plays[0].at < firstVerdict.at) && !t.loves.some((l) => l.at < firstVerdict.at)) {
-      t.fromExplore = firstVerdict;
-    }
+    const discovery = met.get(t.key);
+    const known = Math.min(own.get(t.key) ?? Infinity, t.plays[0]?.at ?? Infinity, t.loves[0]?.at ?? Infinity);
+    if (discovery !== undefined && discovery <= known) t.fromExplore = discovery;
   }
 
   // Artists: your answer (newest wins), a script hint, and how many tracks.
@@ -305,7 +294,7 @@ export function buildWorld(ws: WsRecord[], rawEvents: NavaEvent[]): World {
   }
   for (const e of lww(of('artist'), (e) => canonArtist(e.artist)).values()) {
     const a = artists.get(canonArtist(e.artist));
-    if (a) a.persian = e.persian;
+    if (a) { a.persian = e.persian; a.taggedAt = e.at; }
   }
 
   const experiments: Experiment[] = [...lww(of('experiment'), (e) => e.experiment).values()]
@@ -326,17 +315,17 @@ export function buildWorld(ws: WsRecord[], rawEvents: NavaEvent[]): World {
   };
 }
 
-/** Persian, other, or not known: your answer first, then the script hint. Latin-script names stay unknown until you say. */
+/** Persian, other, or not known: only the listener can confirm a language. */
 export function language(a: Artist | undefined): 'persian' | 'other' | 'unknown' {
   if (!a) return 'unknown';
   if (a.persian === true) return 'persian';
   if (a.persian === false) return 'other';
-  return a.scriptHint ? 'persian' : 'unknown';
+  return 'unknown';
 }
 
 /** What an event needs to know about a track: its details, never its derived key. */
 export function refOf(t: TrackRef): TrackRef {
   const ref: TrackRef = { artist: t.artist, title: t.title };
-  for (const f of ['album', 'url', 'art', 'appleId', 'preview', 'appleUrl'] as const) if (t[f] !== undefined) (ref as unknown as Record<string, unknown>)[f] = t[f];
+  for (const f of ['album', 'url', 'art', 'appleId', 'appleUrl'] as const) if (t[f] !== undefined) (ref as unknown as Record<string, unknown>)[f] = t[f];
   return ref;
 }

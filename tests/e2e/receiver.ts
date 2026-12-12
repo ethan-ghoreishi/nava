@@ -14,14 +14,14 @@ export interface FakeReceiver {
 
 export function scrobble(artist: string, title: string, at: number, extra: Record<string, unknown> = {}) {
   const s = JSON.parse(JSON.stringify(song));
-  Object.assign(s.parsed, { artist, track: title, trackArt: null, ...extra });
+  Object.assign(s.parsed, { artist, track: title, originUrl: null, trackArt: null, ...extra });
   s.metadata.startTimestamp = Math.floor(at / 1000);
   return { t: at, b: { eventName: 'scrobble', time: at, data: { song: s, songs: [s] } } };
 }
 
 export function nowPlaying(artist: string, title: string, at: number) {
   const s = JSON.parse(JSON.stringify(song));
-  Object.assign(s.parsed, { artist, track: title, trackArt: null });
+  Object.assign(s.parsed, { artist, track: title, originUrl: null, trackArt: null });
   s.metadata.startTimestamp = Math.floor(at / 1000);
   return { v: 1, t: at, b: { eventName: 'nowplaying', time: at, data: { song: s } } };
 }

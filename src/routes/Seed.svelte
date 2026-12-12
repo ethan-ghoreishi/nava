@@ -9,7 +9,7 @@
   import type { SeedEvent, TrackRef } from '../domain/types';
   import { seedSearch } from '../lib/ui.svelte';
   import TrackLine from '../components/TrackLine.svelte';
-  import PreviewButton from '../components/PreviewButton.svelte';
+  import Listen from '../components/Listen.svelte';
   import LinkAdder from '../components/LinkAdder.svelte';
 
   const snap = $derived(store.snap);
@@ -26,9 +26,16 @@
     if (!s.term.trim()) return;
     busy = true;
     error = '';
+    const term = s.term.trim();
+    s.results = [];
+    s.searched = '';
     try {
-      s.results = await searchApple(s.term);
-      s.searched = s.term.trim();
+      const seen = new Set<string>();
+      s.results = (await searchApple(term)).filter((song) => {
+        const key = snap.world.keyOf(song);
+        return !seen.has(key) && seen.add(key);
+      });
+      s.searched = term;
     } catch (err) {
       error = errorText(err);
     } finally {
@@ -51,10 +58,10 @@
 </script>
 
 <h1>Songs that made you</h1>
-<p class="muted">Gather the music that shaped you, old or new. Search in Persian or Latin script, or paste a link. Each one plays a 30-second preview while you say, if you like, what it does to you.</p>
+<p class="muted">Find a song you care about. Preview it in Apple Music or add it straight to your list.</p>
 
 <form class="row search" onsubmit={search} role="search">
-  <input type="search" bind:value={s.term} placeholder="Artist, song, or a mode like Dashti or دشتی" aria-label="Search Apple Music's catalogue" dir="auto" />
+  <input type="search" bind:value={s.term} placeholder="Song, artist or mode" aria-label="Search Apple Music's catalogue" dir="auto" />
   <button class="primary" disabled={busy}>{busy ? 'Searching…' : 'Search'}</button>
 </form>
 {#if error}<p role="alert">{error}</p>{/if}
@@ -64,7 +71,7 @@
     {#each s.results as r (r.appleId)}
       <li>
         <TrackLine track={r} sub={[r.album, r.released].filter(Boolean).join(' · ')}>
-          <PreviewButton src={r.preview} title={r.title} />
+          <Listen track={r} />
           {#if isSeed(r)}
             <span class="chip on" aria-label="Added">Added</span>
           {:else}
@@ -76,11 +83,11 @@
   </ul>
   <p class="small muted">Previews and catalogue from <a href="https://music.apple.com" target="_blank" rel="noreferrer">Apple Music</a>.</p>
 {:else if s.searched && !busy}
-  <p class="empty">Nothing for “{s.searched}” in Apple's catalogue. Try another spelling or script, or paste a link.</p>
+  <p class="empty">Nothing for “<bdi dir="auto">{s.searched}</bdi>” in Apple's catalogue. Try another spelling or script, or paste a link.</p>
 {/if}
 
 <details class="section">
-  <summary>Paste a SoundCloud or YouTube link</summary>
+  <summary>Paste a link instead</summary>
   <div class="pad"><LinkAdder action="Add" onadd={add} /></div>
 </details>
 
@@ -91,7 +98,7 @@
       {#each seeds as t (t.key)}
         <li>
           <TrackLine track={t} href={trackHref(t.key)} sub={t.moments.length ? plural(t.moments.length, 'moment') : 'not described'}>
-            <PreviewButton src={t.preview} title={t.title} />
+            <Listen track={t} />
             <button class="ghost small" onclick={() => remove(t)} aria-label={`Take ${t.title} off the list`}>Remove</button>
           </TrackLine>
         </li>
@@ -99,7 +106,7 @@
     </ul>
     <div class="row"><a class="btn primary" href="#/">Done for now</a></div>
   {:else}
-    <p class="empty">Nothing yet. Ten or so is plenty to start; add more whenever one comes to mind.</p>
+    <p class="empty">Songs you add will appear here.</p>
   {/if}
 </section>
 

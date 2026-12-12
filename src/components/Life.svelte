@@ -5,7 +5,7 @@
   import { plural } from '../lib/format';
   import { admiredVsReturned, eras, onThisDay, rediscover } from '../domain/life';
   import TrackLine from './TrackLine.svelte';
-  import PreviewButton from './PreviewButton.svelte';
+  import Listen from './Listen.svelte';
 
   const snap = $derived(store.snap);
   const allEras = $derived(eras(snap.world, snap.coverage));
@@ -34,10 +34,10 @@
   {#if faded.length}
     <section class="section" aria-labelledby="rediscover">
       <h2 id="rediscover">Rediscover</h2>
-      <p class="muted small">Once played again and again; silent for half a year since.</p>
+      <p class="muted small">Once played again and again; no play recorded in the past half year.</p>
       <ul class="plain">
         {#each faded.slice(0, 10) as t (t.key)}
-          <li><TrackLine track={t} href={trackHref(t.key)} sub={plural(t.plays.length, 'play')}><PreviewButton src={t.preview} title={t.title} /></TrackLine></li>
+          <li><TrackLine track={t} href={trackHref(t.key)} sub={plural(t.plays.length, 'play')}><Listen track={t} /></TrackLine></li>
         {/each}
       </ul>
     </section>
@@ -50,9 +50,9 @@
       <dl class="facts">
         <dt>Both</dt><dd>{canon.both.length}</dd>
         <dt>Admired, not (yet) returned to</dt><dd>{canon.admiredOnly.length}</dd>
-        <dt>Returned to, not marked admired</dt><dd>{canon.returnedOnly.length}</dd>
+        <dt>Returned to, answered “not really”</dt><dd>{canon.returnedOnly.length}</dd>
       </dl>
-      {#each [{ title: 'Returned to, not marked admired', list: canon.returnedOnly }, { title: 'Admired, not returned to', list: canon.admiredOnly }] as group (group.title)}
+      {#each [{ title: 'Returned to, answered “not really”', list: canon.returnedOnly }, { title: 'Admired, not returned to', list: canon.admiredOnly }] as group (group.title)}
         {#if group.list.length}
           <details>
             <summary>{group.title}</summary>

@@ -11,7 +11,8 @@ export async function syncNow(report = false): Promise<SyncResult | undefined> {
   try {
     const r = await sync();
     await setKv('syncError', null);
-    if (report) toast(r.pulledWs || r.pulledEvents || r.pushed ? `Synced: ${r.pulledWs} from Web Scrobbler, ${r.pulledEvents} from other devices, ${r.pushed} sent` : 'Up to date');
+    if (report && r.refused) toast('Some changes were refused. Check Capture health.', 'error');
+    else if (report) toast(r.pulledWs || r.pulledEvents || r.pushed ? `Synced: ${r.pulledWs} from Web Scrobbler, ${r.pulledEvents} from other devices, ${r.pushed} sent` : 'Up to date');
     return r;
   } catch (e) {
     const message = e instanceof ReceiverError ? e.message : e instanceof Error ? e.message : 'Sync failed.';

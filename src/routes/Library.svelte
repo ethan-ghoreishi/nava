@@ -4,7 +4,7 @@
   import { route, trackHref } from '../lib/router.svelte';
   import { ago, plural } from '../lib/format';
   import { collator, fold } from '../domain/text';
-  import { language, type Track } from '../domain/world';
+  import type { Track } from '../domain/world';
   import type { ArtistEvent } from '../domain/types';
   import TrackLine from '../components/TrackLine.svelte';
   import Life from '../components/Life.svelte';
@@ -38,7 +38,6 @@
     const q = fold(query);
     return [...snap.world.artists.values()].filter((a) => !q || fold(a.name).includes(q)).sort((a, b) => b.tracks - a.tracks || collator.compare(a.name, b.name));
   });
-  const untagged = $derived([...snap.world.artists.values()].filter((a) => a.persian == null).length);
 
   async function tag(name: string, persian: boolean | null) {
     await record<ArtistEvent>({ type: 'artist', artist: name, persian });
@@ -54,7 +53,7 @@
 <nav class="row tabs" aria-label="Library views">
   <a class="chip" class:on={view === 'tracks'} aria-current={view === 'tracks' ? 'page' : undefined} href={href({})}>Tracks</a>
   <a class="chip" class:on={view === 'life'} aria-current={view === 'life' ? 'page' : undefined} href={href({ view: 'life' })}>Your listening life</a>
-  <a class="chip" class:on={view === 'artists'} aria-current={view === 'artists' ? 'page' : undefined} href={href({ view: 'artists' })}>Artists{untagged ? ` (${untagged} to tag)` : ''}</a>
+  <a class="chip" class:on={view === 'artists'} aria-current={view === 'artists' ? 'page' : undefined} href={href({ view: 'artists' })}>Artists</a>
 </nav>
 
 {#if view === 'life'}
@@ -63,14 +62,13 @@
   <input type="search" placeholder={view === 'artists' ? 'Search artists' : 'Search tracks and artists'} bind:value={query} aria-label="Search" dir="auto" />
 
   {#if view === 'artists'}
-    <p class="muted small count">Persian or other: the Lab compares the two only for artists you've tagged (or written in Persian script).</p>
+    <p class="muted small count">Persian or other: the Lab compares the two only for artists you've tagged.</p>
     <ul class="plain">
       {#each artists.slice(0, 300) as a (a.key)}
-        {@const lang = language(a)}
         <li class="spread">
-          <span><span dir="auto">{a.name}</span> <span class="muted small">· {plural(a.tracks, 'track')}{a.persian == null && a.scriptHint ? ' · Persian script' : ''}</span></span>
+          <span><span dir="auto">{a.name}</span> <span class="muted small">· {plural(a.tracks, 'track')}{a.persian == null && a.scriptHint ? ' · untagged' : ''}</span></span>
           <span class="row">
-            <button class="chip" class:on={a.persian === true || (a.persian == null && lang === 'persian')} aria-pressed={a.persian === true} onclick={() => tag(a.name, a.persian === true ? null : true)}>Persian</button>
+            <button class="chip" class:on={a.persian === true} aria-pressed={a.persian === true} onclick={() => tag(a.name, a.persian === true ? null : true)}>Persian</button>
             <button class="chip" class:on={a.persian === false} aria-pressed={a.persian === false} onclick={() => tag(a.name, a.persian === false ? null : false)}>Other</button>
           </span>
         </li>

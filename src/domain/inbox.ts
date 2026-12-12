@@ -19,12 +19,12 @@ export function inbox(world: World, signals: Map<string, Signals>): InboxItem[] 
   for (const t of world.tracks.values()) {
     const s = signals.get(t.key);
     const candidates: InboxItem[] = [
-      ...(s?.repeats ?? []).map((r) => ({ key: `repeat:${r.playId}`, track: t.key, trigger: 'repeat' as const, at: r.at, why: 'Played again and again this week' })),
-      ...(s?.returns ?? []).map((r) => ({ key: `return:${r.playId}`, track: t.key, trigger: 'return' as const, at: r.confirmed, why: `Back after ${r.awayDays} days away` })),
+      ...(s?.repeats ?? []).map((r) => ({ key: `repeat:${r.playId}`, track: t.key, trigger: 'repeat' as const, at: r.at, why: 'Played three times in a week' })),
+      ...(s?.returns ?? []).map((r) => ({ key: `return:${r.playId}`, track: t.key, trigger: 'return' as const, at: r.confirmed, why: `Back after ${r.awayDays} days between plays` })),
       ...t.loves.map((l) => ({ key: `love:${l.id}`, track: t.key, trigger: 'love' as const, at: l.at, why: l.from === 'nava' ? 'You marked it ♥' : 'You marked it ♥ while listening' })),
       ...t.plays.filter((p) => p.source === 'manual').map((p) => ({ key: `paste:${p.id}`, track: t.key, trigger: 'paste' as const, at: p.at, why: 'You added it' })),
     ];
-    const described = t.moments[0]?.at ?? -Infinity;
+    const described = Math.max(-Infinity, ...t.moments.map((m) => m.first));
     const open = candidates.filter((c) => !world.dismissed.has(c.key) && c.at > described).sort((a, b) => b.at - a.at);
     if (open[0]) items.push(open[0]);
   }
@@ -36,7 +36,7 @@ export function openKeys(world: World, signals: Map<string, Signals>, track: str
   const t = world.tracks.get(track);
   if (!t) return [];
   const s = signals.get(track);
-  const described = t.moments[0]?.at ?? -Infinity;
+  const described = Math.max(-Infinity, ...t.moments.map((m) => m.first));
   return [
     ...(s?.repeats ?? []).filter((r) => r.at > described).map((r) => `repeat:${r.playId}`),
     ...(s?.returns ?? []).filter((r) => r.confirmed > described).map((r) => `return:${r.playId}`),

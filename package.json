@@ -1,7 +1,7 @@
 {
   "name": "nava",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "description": "Nava (نوا): a private listening companion. Captures what you play, helps you notice what moves you, and finds more of it.",
   "scripts": {

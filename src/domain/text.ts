@@ -96,7 +96,7 @@ export function safeUrl(url: unknown): string | undefined {
   if (typeof url !== 'string' || url.length > 2000) return undefined;
   try {
     const u = new URL(url);
-    return u.protocol === 'https:' || u.protocol === 'http:' ? u.href : undefined;
+    return !u.username && !u.password && (u.protocol === 'https:' || u.protocol === 'http:') ? u.href : undefined;
   } catch {
     return undefined;
   }
@@ -119,3 +119,11 @@ export function isolate(value: string): string {
     .map((line) => (line === '' ? line : `⁨${line}⁩`))
     .join('\n');
 }
+
+/** Load only provider images, including in development where there is no CSP. */
+export function artwork(value: unknown) {
+  const url = safeUrl(value);
+  return url && /^https:\/\/(?:[\w-]+\.sndcdn\.com|i\.ytimg\.com|i\.scdn\.co)\//i.test(url) ? url : undefined;
+}
+
+export const validTime = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 && v <= 8_640_000_000_000_000;

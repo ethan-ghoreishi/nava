@@ -7,14 +7,16 @@
   import { searchApple } from '../lib/catalogue';
   import { label, QUESTIONS } from '../domain/vocab';
   import { modeById } from '../domain/dastgah';
-  import { lastingVsCrush, MIN_PER_SIDE, persianVsOther, portrait, questions, type Comparison, type StandOut } from '../domain/lab';
+  import { listenAgain, lastingVsCrush, MIN_PER_SIDE, persianVsOther, portrait, questions, type Comparison, type StandOut } from '../domain/lab';
   import { reflectionPrompt } from '../domain/prompt';
   import { refOf } from '../domain/world';
   import type { AppleSong } from '../domain/parse';
   import type { ExperimentEvent, NotMeEvent, TrackRef } from '../domain/types';
-  import PreviewButton from '../components/PreviewButton.svelte';
+  import TrackLine from '../components/TrackLine.svelte';
+  import Listen from '../components/Listen.svelte';
 
   const snap = $derived(store.snap);
+  const invitation = $derived(listenAgain(snap.world, snap.signals));
   const p = $derived(portrait(snap.world));
   const po = $derived(persianVsOther(snap.world));
   const lc = $derived(lastingVsCrush(snap.world, snap.signals));
@@ -24,7 +26,6 @@
   const visible = (c: Comparison) => c.standOuts.filter((s) => !snap.world.notMe.has(s.id));
   const hiddenCount = $derived(comparisons.reduce((n, c) => n + c.standOuts.filter((s) => snap.world.notMe.has(s.id)).length, 0));
   const wordLabel = (w: string) => (w.startsWith('mode:') ? `${modeById(w.slice(5))?.en ?? w.slice(5)} (mode)` : label(w));
-  const untagged = $derived([...snap.world.artists.values()].filter((a) => a.persian == null && !a.scriptHint).length);
 
   function sentence(c: Comparison, s: StandOut) {
     const [more, less] = s.towards === 'a' ? [c.sides.a, c.sides.b] : [c.sides.b, c.sides.a];
@@ -51,7 +52,7 @@
   let found = $state<AppleSong[]>([]);
   let searchError = $state('');
   const KINDS: { id: ExperimentEvent['kind']; label: string; hint: string }[] = [
-    { id: 'version', label: 'Version pair', hint: 'The same song by another performer: does it still move you? Separates the voice from the song.' },
+    { id: 'version', label: 'Version pair', hint: 'The same song by another performer: does it still move you? Listen for what changes with the voice and arrangement.' },
     { id: 'setar', label: 'Play it yourself', hint: 'Play the melody on setar: the tune without the voice.' },
     { id: 'words-off', label: 'Words off', hint: 'An instrumental version: what is left without the poem?' },
     { id: 'other', label: 'Other', hint: 'Anything else you tried.' },
@@ -82,33 +83,47 @@
 
 <h1>Lab</h1>
 <p class="muted small coverage">
-  In what you've described so far: {plural(p.tracks, 'track')}{p.from ? ` between ${dateText(p.from)} and ${dateText(p.to!)}` : ''} (by Persian artists {p.persian}, other {p.other}, not tagged {p.unknown}).
-  {#if p.explore}{plural(p.explore, 'track')} found through Explore {p.explore === 1 ? 'is' : 'are'} left out, so suggestions can't confirm themselves.{/if}
-  Only tracks you chose to describe, and only listening Nava captured.
-  {#if untagged}<a href="#/library?view=artists">Tag {plural(untagged, 'artist')}</a> as Persian or other to include them.{/if}
+  In what you've described so far: {plural(p.tracks, 'track')}{p.from ? dateText(p.from) === dateText(p.to!) ? ' on ' + dateText(p.from) : ' between ' + dateText(p.from) + ' and ' + dateText(p.to!) : ''}.
+  Only your own choices and recorded plays count.
+  {#if p.explore}Left out {plural(p.explore, 'track')} first opened or rated in Explore.{/if}
 </p>
 
 {#if !p.tracks}
   <p class="empty">Nothing described yet. Start with <a href="#/seed">the songs that made you</a>, or describe a moment from Now.</p>
 {:else}
+  {#if invitation}
+    <section class="section card stack" aria-labelledby="again">
+      <h2 id="again">Listen again</h2>
+      <p>{invitation.evidence}</p>
+      {#each invitation.tracks as track (track.key)}
+        <TrackLine {track} href={trackHref(track.key)}><Listen {track} /></TrackLine>
+      {/each}
+      <p>{invitation.ask}</p>
+    </section>
+  {/if}
+
+  {#if p.rows.length}
   <section class="section" aria-labelledby="words">
     <h2 id="words">Your words</h2>
     <p class="muted small">How many of the tracks you described carry each word. Plain counts, nothing more.</p>
     <table>
-      <thead><tr><th scope="col">Word</th><th scope="col">Persian</th><th scope="col">Other</th><th scope="col">All</th></tr></thead>
+      <thead><tr><th scope="col">Word</th>{#if p.persian}<th scope="col">Persian</th>{/if}{#if p.other}<th scope="col">Other</th>{/if}<th scope="col">All</th></tr></thead>
       <tbody>
-        {#each p.rows.slice(0, 20) as r (r.word)}
-          <tr><th scope="row">{wordLabel(r.word)}</th><td>{r.persian} of {p.persian}</td><td>{r.other} of {p.other}</td><td>{r.all} of {p.tracks}</td></tr>
+        {#each p.rows as r (r.word)}
+          <tr><th scope="row">{wordLabel(r.word)}</th>{#if p.persian}<td>{r.persian} of {p.persian}</td>{/if}{#if p.other}<td>{r.other} of {p.other}</td>{/if}<td>{r.all} of {p.tracks}</td></tr>
         {/each}
       </tbody>
     </table>
+    {#if p.unknown}<p class="small muted">{plural(p.unknown, 'track')} with no artist tag. <a href="#/library?view=artists">Tag artists</a> to compare Persian and other music.</p>{/if}
   </section>
+  {/if}
 
-  <section class="section stack" aria-labelledby="standouts">
+  <details class="section stack" open={!!tested}>
+    <summary>Compare groups</summary>
     <h2 id="standouts">Stand-outs</h2>
     <p class="muted small">
-      A difference shows here only when Fisher's exact test says it's unlikely to be luck, with at least {MIN_PER_SIDE} tracks on each side.
-      Nava compared {plural(tested, 'word')} so far; about 1 in 20 such comparisons can pass by chance alone.
+      Fisher’s exact test covers {plural(tested, 'comparison')} with at least {MIN_PER_SIDE} tracks per side.
+      In a single round, about 1 in 20 such comparisons can pass by chance alone. Repeated checks and several tracks from one artist can mislead.
       <strong>Noticed</strong> means an early sign; <strong>held up</strong> means it showed again on tracks you described afterwards.
     </p>
 
@@ -117,7 +132,7 @@
       <div class="card stack">
         <h3>{c.id === 'persian-other' ? 'Persian vs other' : 'What lasted vs crushes'}</h3>
         {#if c.id === 'lasting-crush'}
-          <p class="small muted">Among tracks you played again and again, comparing those that lasted (3+ months) with crushes (gone within half a year). Only words you gave before the outcome was known count.</p>
+          <p class="small muted">Among tracks you played again and again, comparing those that lasted (3+ months) with repeats recorded in fewer months after half a year. Only words you gave before the outcome was known count.</p>
         {/if}
         {#if c.units.filter((u) => u.side === 'a').length < MIN_PER_SIDE || c.units.filter((u) => u.side === 'b').length < MIN_PER_SIDE}
           <p class="small">Needs {MIN_PER_SIDE} described tracks on each side; so far {c.units.filter((u) => u.side === 'a').length} {c.sides.a} and {c.units.filter((u) => u.side === 'b').length} {c.sides.b}.{c.id === 'lasting-crush' ? ' Outcomes take half a year to be known.' : ''}</p>
@@ -136,19 +151,20 @@
           </div>
         {/each}
         {#if c.id === 'lasting-crush' && lc.hindsight.length}
-          <p class="small muted">{plural(lc.hindsight.length, 'track')} described only after the outcome was known: hindsight, not counted.</p>
+          <p class="small muted">{plural(lc.hindsight.length, 'track')} with later descriptions or edits. Those entries are left out.</p>
         {/if}
       </div>
     {/each}
     {#if hiddenCount}<p class="small muted">{plural(hiddenCount, 'stand-out')} hidden as “not me”.</p>{/if}
-  </section>
+  </details>
 
+  {#if qs.some((x) => x.items)}
   <section class="section stack" aria-labelledby="questions">
     <h2 id="questions">Open questions</h2>
-    {#each qs as s (s.question.id)}
+    {#each qs.filter((x) => x.items) as s (s.question.id)}
       <div class="card">
         <h3>{s.question.ask}</h3>
-        <p class="small muted">{s.question.about === 'persian' ? 'From the Persian tracks you described' : 'From tracks you said sound sad or bittersweet'}, and your experiments: {plural(s.items, 'item')}.</p>
+        <p class="small muted">{s.question.about === 'persian' ? 'From the Persian tracks you described' : 'From tracks you said sound sad or bittersweet'}. {plural(s.items, 'track')}. Experiments are shown separately.</p>
         <ul class="answers">
           {#each s.answers as ans (ans.id)}
             <li><span>{ans.label}</span><span class="muted">{ans.words} from your words{ans.experiments ? `, ${ans.experiments} from experiments` : ''}</span></li>
@@ -156,15 +172,16 @@
         </ul>
         <p class="small">
           {#if s.leaning}
-            Leaning towards <strong>{s.leaning.answer}</strong> over {s.leaning.over} ({s.leaning.a} items to {s.leaning.b}). Provisional: new items may change it.
+            Leaning towards <strong>{s.leaning.answer}</strong> over {s.leaning.over} ({s.leaning.a} tracks to {s.leaning.b}). Provisional: new items may change it.
           {:else}
-            Counts only so far: no answer is ahead by more than luck could explain.
+            Counts only. A track can support more than one answer.
           {/if}
         </p>
       </div>
     {/each}
   </section>
 
+  {/if}
   <section class="section stack" aria-labelledby="experiments">
     <h2 id="experiments">Experiments</h2>
     {#each snap.world.experiments as x (x.id)}
@@ -187,14 +204,14 @@
         </div>
         {#if kind === 'version'}
           <div class="stack">
-            <p class="small">Find two versions and listen to both: {a ? `A: ${a.artist} – ${a.title}` : 'A: —'} · {b ? `B: ${b.artist} – ${b.title}` : 'B: —'}</p>
+            <p class="small" dir="auto">Find two versions and listen to both: {a ? `A: ${a.artist} – ${a.title}` : 'A: —'} · {b ? `B: ${b.artist} – ${b.title}` : 'B: —'}</p>
             <div class="row">
               <input type="search" bind:value={term} placeholder="Song title" aria-label="Find versions" dir="auto" onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); find(); } }} />
               <button type="button" onclick={find}>Find</button>
             </div>
             {#if searchError}<p class="small" role="alert">{searchError}</p>{/if}
             {#each found as r (r.appleId)}
-              <div class="spread"><span class="small" dir="auto">{r.artist} – {r.title}</span><span class="row"><PreviewButton src={r.preview} title={r.title} /><button type="button" class="small" onclick={() => (a = r)}>A</button><button type="button" class="small" onclick={() => (b = r)}>B</button></span></div>
+              <div class="spread"><span class="small" dir="auto">{r.artist} – {r.title}</span><span class="row"><Listen track={r} /><button type="button" class="small" onclick={() => (a = r)}>A</button><button type="button" class="small" onclick={() => (b = r)}>B</button></span></div>
             {/each}
           </div>
         {/if}
@@ -208,7 +225,7 @@
         </fieldset>
         <div>
           <label for="x-note">What you noticed</label>
-          <input id="x-note" type="text" bind:value={note} dir="auto" />
+          <input id="x-note" type="text" maxlength="1000" bind:value={note} dir="auto" />
         </div>
         <div class="row"><button class="primary">Save experiment</button><button type="button" class="ghost" onclick={() => (adding = false)}>Cancel</button></div>
       </form>
@@ -229,7 +246,7 @@
   .coverage { margin-bottom: 1rem; }
   table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
   th, td { text-align: start; padding: 0.35rem 0.25rem; border-bottom: 1px solid var(--line); }
-  td { color: var(--muted); white-space: nowrap; }
+  td { color: var(--muted); }
   thead th { color: var(--muted); font-weight: 500; }
   .finding + .finding { border-top: 1px solid var(--line); padding-top: 0.75rem; }
   .finding p { margin-bottom: 0.35rem; }

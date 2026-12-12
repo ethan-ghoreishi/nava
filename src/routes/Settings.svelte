@@ -32,7 +32,8 @@
   });
 
   function describe(h: Health): typeof status {
-    if (!h.tokenSet) return { tone: 'error', text: 'The receiver has no token yet.', detail: 'Run the NAS deploy again: it creates one.' };
+    if (h.service !== 'nava') return { tone: 'error', text: 'That is not a Nava receiver.' };
+    if (h.tokenSet === false) return { tone: 'error', text: 'The receiver has no token yet.', detail: 'Run the NAS deploy again: it creates one.' };
     if (!h.authed) return { tone: 'error', text: 'The NAS refused this token.', detail: 'Copy it again from nava-config.php on the NAS web share (web/nava/).' };
     if (!h.writable)
       return {
@@ -54,9 +55,10 @@
     try {
       const h = await health(s);
       status = describe(h);
+      if (status?.tone !== 'ok') return;
       await setKv('receiver', s);
       editing = false;
-      if (status?.tone === 'ok') await syncNow(true);
+      await syncNow(true);
     } catch (err) {
       status = { tone: 'error', text: errorText(err) };
     } finally {
@@ -104,7 +106,7 @@
     if (!f) return;
     try {
       const r = await importExport(await f.text());
-      toast(`Added ${plural(r.ws, 'play record')} and ${plural(r.events, 'event')}${r.rejected.length ? `. Not readable: ${r.rejected.slice(0, 5).join(', ')}${r.rejected.length > 5 ? '…' : ''}` : ''}`, r.rejected.length ? 'error' : 'ok');
+      toast(`Added ${plural(r.ws, 'play record')} and ${plural(r.events, 'event')}${r.rejected.length ? `. Skipped ${r.rejected.length} unreadable or duplicate rows. ${r.rejected.slice(0, 5).join(', ')}${r.rejected.length > 5 ? '…' : ''}` : ''}`, r.rejected.length ? 'error' : 'ok');
     } catch (err) {
       toast(errorText(err), 'error');
     }
@@ -121,12 +123,12 @@
     <form class="card stack" onsubmit={save}>
       <div>
         <label for="url">NAS receiver address</label>
-        <input id="url" type="url" bind:value={url} oninput={() => (editing = true)} autocomplete="off" spellcheck="false" />
+        <input id="url" type="url" required disabled={checking} bind:value={url} oninput={() => (editing = true)} autocomplete="off" spellcheck="false" />
         <p class="small muted break">iPhone: the Tailscale address above. A Mac at home without Tailscale: https://<em>your-id</em>.direct.quickconnect.to/nava/nava.php</p>
       </div>
       <div>
         <label for="token">Token (from nava-config.php on the NAS)</label>
-        <input id="token" type="text" bind:value={token} oninput={() => (editing = true)} autocomplete="off" autocapitalize="off" spellcheck="false" required />
+        <input id="token" type="password" disabled={checking} bind:value={token} oninput={() => (editing = true)} autocomplete="off" autocapitalize="off" spellcheck="false" required />
       </div>
       <div class="row">
         <button class="primary" disabled={checking}>{checking ? 'Checking…' : 'Save and test'}</button>
@@ -154,9 +156,9 @@
     <div class="card stack">
       <h3>Web Scrobbler webhook</h3>
       <p class="small">In Web Scrobbler's settings on this device: <strong>Accounts</strong> → <strong>Webhook</strong>. Application name: <strong>Nava</strong>. API URL: paste this. Then <strong>Add Webhook</strong>.</p>
-      <input type="text" readonly value={hook} aria-label="Webhook URL" onfocus={(e) => e.currentTarget.select()} />
+      <input type="password" readonly value={hook} aria-label="Webhook URL" onfocus={(e) => e.currentTarget.select()} />
       <div class="row"><button class="primary" onclick={() => copy(hook, 'Webhook URL copied')}>Copy webhook URL</button></div>
-      <p class="small muted">It can only add plays, never read them. It follows this device's address, so copy it on the iPhone for the iPhone and on the Mac for the Mac. Keep Tailscale on (on-demand) on the iPhone: Web Scrobbler doesn't resend a play the NAS missed.</p>
+      <p class="small muted">The webhook can send listening events. It cannot read your history. It follows this device's address, so copy it on the iPhone for the iPhone and on the Mac for the Mac. Keep Tailscale on (on-demand) on the iPhone: Web Scrobbler doesn't resend a play the NAS missed.</p>
     </div>
   {/if}
 </section>
@@ -165,7 +167,7 @@
   <h2 id="health">Capture health</h2>
   <dl class="card facts">
     <dt>Last play captured</dt>
-    <dd>{lastCaptured ? `${lastCaptured.artist} – ${lastCaptured.title}, ${ago(lastCaptured.at)}` : 'none yet'}</dd>
+    <dd dir="auto">{lastCaptured ? `${lastCaptured.artist} – ${lastCaptured.title}, ${ago(lastCaptured.at)}` : 'none yet'}</dd>
     <dt>Captured since</dt>
     <dd>{snap.coverage.start ? `${dateText(snap.coverage.start)} (${plural(snap.world.plays.filter((p) => p.source !== 'manual').length, 'play')})` : '—'}</dd>
     <dt>Months with too little captured</dt>
@@ -178,6 +180,10 @@
       <dt>Refused by the receiver</dt>
       <dd>{plural(snap.refused, 'change')}, kept on this device and in exports</dd>
     {/if}
+    {#if snap.skipped}
+      <dt>Unreadable or incomplete on the NAS</dt>
+      <dd>{plural(snap.skipped, 'record')}. Check the NAS logs before relying on this copy.</dd>
+    {/if}
     {#if snap.world.unreadable}
       <dt>Couldn't read</dt>
       <dd>{plural(snap.world.unreadable, 'record')}, kept as they arrived</dd>
@@ -188,18 +194,18 @@
 
 <section class="section stack" aria-labelledby="backup">
   <h2 id="backup">Backup</h2>
-  <p class="muted">Every device and the NAS hold a full copy. An export is one more, in a file you keep (e.g. in iCloud Drive).</p>
+  <p class="muted">Export saves the plays and changes on this device, including private notes and raw webhooks. Keep a separate copy somewhere private. It excludes your receiver settings.</p>
   <div class="row">
     <button onclick={download}>Export everything</button>
     <label class="btn">Import a file<input class="sr-only" type="file" accept="application/json,.json" onchange={upload} /></label>
   </div>
-  <p class="small muted">Importing only adds what's missing. It never changes or removes anything.</p>
+  <p class="small muted">Import adds missing rows by ID. Imported changes sync to the NAS. Imported webhooks stay on this device.</p>
 </section>
 
 <section class="section" aria-labelledby="about">
   <h2 id="about">About</h2>
   <p class="small muted">
-    Nava {__APP_VERSION__}. Your listening and notes stay on your devices and your NAS: no accounts, no analytics.
+    Nava {__APP_VERSION__}. Nava stores your history and notes on this device and your configured NAS. Searches, Find preview and Explore send track details or search terms to Apple. Links, artwork and players contact their providers. Nava has no analytics.
     {persisted === false ? "This browser hasn't promised to keep Nava's data; add Nava to the Home Screen and keep exports." : ''}
   </p>
 </section>
